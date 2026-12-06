@@ -473,6 +473,209 @@ module StaticMPI
     export MPI_Comm_split, MPI_Comm_dup, MPI_Comm_free
 
 
+    # Probing for messages, and testing requests that are not finished
+    """
+    ```julia
+    status = MPI_Probe(source::Int, tag::Int, comm::MPI_Comm)
+    MPI_Probe(source, tag, comm, status::Buffer{MPI_Status})
+    flag, status = MPI_Iprobe(source::Int, tag::Int, comm::MPI_Comm)
+    ```
+    Wait until a message from the rank `source` (or `MPI_ANY_SOURCE`) with the tag `tag` (or `MPI_ANY_TAG`) can be
+    received, without receiving it, and return its `status` (see `MPI_Status_source`, `MPI_Status_tag`,
+    `MPI_Get_count`): to know how big a buffer is needed. `MPI_Iprobe` does not wait: `flag` is whether there is a
+    message.
+    """
+    @inline function MPI_Probe(source, tag, comm::Mpich.MPI_Comm)
+        status = Base.RefValue(MPI_STATUS_NULL)
+        MPI_Probe(source, tag, comm, status)
+        status[]
+    end
+    @inline MPI_Probe(source, tag, comm::Mpich.MPI_Comm, status::Buffer{Mpich.MPI_Status}) =
+        Mpich.MPI_Probe(source % Int32, tag % Int32, comm, ⅋(status))
+    @inline function MPI_Iprobe(source, tag, comm::Mpich.MPI_Comm)
+        flag = Base.RefValue(zero(Int32))
+        status = Base.RefValue(MPI_STATUS_NULL)
+        Mpich.MPI_Iprobe(source % Int32, tag % Int32, comm, ⅋(flag), ⅋(status))
+        (flag[] != 0, status[])
+    end
+    export MPI_Probe, MPI_Iprobe
+
+    """
+    ```julia
+    flag, status = MPI_Test(request::MPI_Request)
+    flag = MPI_Test(request::Buffer{MPI_Request}, status::Buffer{MPI_Status})
+    flag = MPI_Testall(requests::Buffer{MPI_Request})
+    flag = MPI_Testall(requests::Buffer{MPI_Request}, statuses::Buffer{MPI_Status})
+    cancelled = MPI_Test_cancelled(status::MPI_Status)
+    MPI_Cancel(request::MPI_Request)
+    ```
+    Whether the operation of a request (or of all the `requests`) is finished, without waiting for it (`flag`;
+    when it is, the request is done with, as it is by `MPI_Wait`). `MPI_Cancel` asks for an operation that is not
+    finished to be cancelled, and `MPI_Test_cancelled` says whether it was.
+
+    See also: `MPI_Wait`, `MPI_Waitall`.
+    """
+    @inline function MPI_Test(request::Mpich.MPI_Request)
+        flag = Base.RefValue(zero(Int32))
+        status = Base.RefValue(MPI_STATUS_NULL)
+        with_pointer(request) do p
+            Mpich.MPI_Test(p, ⅋(flag), ⅋(status))
+        end
+        (flag[] != 0, status[])
+    end
+    @inline function MPI_Test(request::Buffer{Mpich.MPI_Request}, status::Buffer{Mpich.MPI_Status})
+        flag = Base.RefValue(zero(Int32))
+        Mpich.MPI_Test(⅋(request), ⅋(flag), ⅋(status))
+        flag[] != 0
+    end
+    @inline function MPI_Testall(requests::Buffer{Mpich.MPI_Request}, statuses::Buffer{Mpich.MPI_Status})
+        flag = Base.RefValue(zero(Int32))
+        Mpich.MPI_Testall(length(requests) % Int32, ⅋(requests), ⅋(flag), ⅋(statuses))
+        flag[] != 0
+    end
+    @inline MPI_Testall(requests::Buffer{Mpich.MPI_Request}) =
+        mfill(MPI_STATUS_NULL, length(requests)) do statuses
+            MPI_Testall(requests, statuses)
+        end
+    @inline function MPI_Test_cancelled(status::Mpich.MPI_Status)
+        flag = Base.RefValue(zero(Int32))
+        with_pointer(status) do p
+            Mpich.MPI_Test_cancelled(p, ⅋(flag))
+        end
+        flag[] != 0
+    end
+    @inline MPI_Cancel(request::Mpich.MPI_Request) = with_pointer(Mpich.MPI_Cancel, request)
+    export MPI_Test, MPI_Testall, MPI_Test_cancelled, MPI_Cancel
+
+    """
+    ```julia
+    MPI_Gatherv(sendbuf::Buffer, recvbuf::Buffer, recvcounts::Buffer{Int}, displs::Buffer{Int}, root::Int, comm::MPI_Comm)
+    MPI_Scatterv(sendbuf::Buffer, sendcounts::Buffer{Int}, displs::Buffer{Int}, recvbuf::Buffer, root::Int, comm::MPI_Comm)
+    ```
+    Like `MPI_Gather` and `MPI_Scatter`, with a different number of elements for each rank: `recvcounts[i]`
+    elements from the rank `i - 1` are put in `recvbuf` starting at the element `displs[i]` (counted from 0), and
+    `sendcounts[i]` elements of `sendbuf` starting at `displs[i]` are sent to it. The counts and displacements are
+    only used on the root. Each rank has `length(sendbuf)` (`MPI_Gatherv`) or `length(recvbuf)` (`MPI_Scatterv`)
+    elements to send or to receive.
+    """
+    @inline function MPI_Gatherv(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, recvcounts::Buffer{Int64}, displs::Buffer{Int64},
+                                 root::Int, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
+        Mpich.MPI_Gatherv_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf), Mpich.mpitype(Tₛ),
+                            Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(displs), Mpich.mpitype(Tᵣ), root % Int32, comm)
+    end
+    @inline function MPI_Scatterv(sendbuf::Buffer{Tₛ}, sendcounts::Buffer{Int64}, displs::Buffer{Int64}, recvbuf::Buffer{Tᵣ},
+                                  root::Int, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
+        Mpich.MPI_Scatterv_c(Ptr{Nothing}(⅋(sendbuf)), ⅋(sendcounts), ⅋(displs), Mpich.mpitype(Tₛ),
+                             Ptr{Nothing}(⅋(recvbuf)), length(recvbuf), Mpich.mpitype(Tᵣ), root % Int32, comm)
+    end
+    export MPI_Gatherv, MPI_Scatterv
+
+    """
+    ```julia
+    MPI_Alltoall(sendbuf::Buffer, recvbuf::Buffer, comm::MPI_Comm)
+    MPI_Scan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, comm::MPI_Comm)
+    MPI_Exscan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, comm::MPI_Comm)
+    ```
+    `MPI_Alltoall`: every rank sends the piece number `i` (of `length(sendbuf) ÷ comm_size` elements) of `sendbuf` to
+    the rank `i - 1`, and receives into the pieces of `recvbuf` in the order of the ranks. `MPI_Scan`: the reduction
+    (`MPI_SUM`, ...) of `sendbuf` of the ranks `0` to the calling one, one element at a time; `MPI_Exscan`: of
+    those before it (nothing is put in `recvbuf` of the rank 0).
+    """
+    @inline function MPI_Alltoall(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
+        n = MPI_Comm_size(comm)
+        Mpich.MPI_Alltoall_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf) ÷ n, Mpich.mpitype(Tₛ),
+                             Ptr{Nothing}(⅋(recvbuf)), length(recvbuf) ÷ n, Mpich.mpitype(Tᵣ), comm)
+    end
+    @inline function MPI_Scan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T
+        Mpich.MPI_Scan_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), Mpich.mpitype(T), op, comm)
+    end
+    @inline function MPI_Exscan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T
+        Mpich.MPI_Exscan_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), Mpich.mpitype(T), op, comm)
+    end
+    export MPI_Alltoall, MPI_Scan, MPI_Exscan
+
+    """
+    ```julia
+    request = MPI_Ibcast(buffer::Buffer, root::Int, comm::MPI_Comm)
+    request = MPI_Igather(sendbuf::Buffer, recvbuf::Buffer, root::Int, comm::MPI_Comm)
+    request = MPI_Ireduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, root::Int, comm::MPI_Comm)
+    request = MPI_Iallreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, comm::MPI_Comm)
+    ```
+    The non-blocking versions of `MPI_Bcast`, `MPI_Gather`, `MPI_Reduce` and `MPI_Allreduce`: they return a
+    request at once, and the buffers are not to be used until it is finished (`MPI_Wait`, `MPI_Test`). Each also
+    takes the request to fill in as a last argument (a `Buffer{MPI_Request}`).
+    """
+    @inline function MPI_Ibcast(buffer, root, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Ibcast(buffer, root, comm, request)
+        request[]
+    end
+    @inline function MPI_Ibcast(buffer::Buffer{T}, root::Int, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) where T
+        Mpich.MPI_Ibcast_c(Ptr{Nothing}(⅋(buffer)), length(buffer), Mpich.mpitype(T), root % Int32, comm, ⅋(request))
+    end
+    @inline function MPI_Igather(sendbuf, recvbuf, root, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Igather(sendbuf, recvbuf, root, comm, request)
+        request[]
+    end
+    @inline function MPI_Igather(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, root::Int, comm::Mpich.MPI_Comm,
+                                 request::Buffer{Mpich.MPI_Request}) where {Tₛ, Tᵣ}
+        Mpich.MPI_Igather_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf), Mpich.mpitype(Tₛ),
+                            Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), Mpich.mpitype(Tᵣ), root % Int32, comm, ⅋(request))
+    end
+    @inline function MPI_Ireduce(sendbuf, recvbuf, op, root, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Ireduce(sendbuf, recvbuf, op, root, comm, request)
+        request[]
+    end
+    @inline function MPI_Ireduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, root::Int, comm::Mpich.MPI_Comm,
+                                 request::Buffer{Mpich.MPI_Request}) where T
+        Mpich.MPI_Ireduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), Mpich.mpitype(T), op,
+                            root % Int32, comm, ⅋(request))
+    end
+    @inline function MPI_Iallreduce(sendbuf, recvbuf, op, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Iallreduce(sendbuf, recvbuf, op, comm, request)
+        request[]
+    end
+    @inline function MPI_Iallreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm,
+                                    request::Buffer{Mpich.MPI_Request}) where T
+        Mpich.MPI_Iallreduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), Mpich.mpitype(T), op,
+                               comm, ⅋(request))
+    end
+    export MPI_Ibcast, MPI_Igather, MPI_Ireduce, MPI_Iallreduce
+
+    """
+    ```julia
+    MPI_Initialized()
+    MPI_Finalized()
+    provided = MPI_Init_thread(argc::Int, argv::Ptr{Ptr{UInt8}}, required::Int)
+    MPI_Comm_set_errhandler(comm::MPI_Comm, errhandler::MPI_Errhandler)
+    ```
+    Whether `MPI_Init` and `MPI_Finalize` have been called; `MPI_Init` asking for the level of thread support
+    `required` (`MPI_THREAD_SINGLE`, `MPI_THREAD_FUNNELED`, `MPI_THREAD_SERIALIZED` or `MPI_THREAD_MULTIPLE`), which
+    returns the level that there is; and what is done by the tasks of `comm` when an error happens: stop all of them
+    (`MPI_ERRORS_ARE_FATAL`, which is the default) or return the error code (`MPI_ERRORS_RETURN`).
+    """
+    @inline function MPI_Initialized()
+        flag = Base.RefValue(zero(Int32))
+        Mpich.MPI_Initialized(⅋(flag))
+        flag[] != 0
+    end
+    @inline function MPI_Finalized()
+        flag = Base.RefValue(zero(Int32))
+        Mpich.MPI_Finalized(⅋(flag))
+        flag[] != 0
+    end
+    @inline function MPI_Init_thread(argc::Int, argv::Ptr{Ptr{UInt8}}, required::Integer)
+        provided = Base.RefValue(zero(Int32))
+        Mpich.MPI_Init_thread(Ptr{Int32}(C_NULL), Ptr{Ptr{Ptr{UInt8}}}(C_NULL), required % Int32, ⅋(provided))
+        provided[] % Int
+    end
+    @inline MPI_Comm_set_errhandler(comm::Mpich.MPI_Comm, errhandler::Mpich.MPI_Errhandler) = Mpich.MPI_Comm_set_errhandler(comm, errhandler)
+    export MPI_Initialized, MPI_Finalized, MPI_Init_thread, MPI_Comm_set_errhandler, MPI_ERRORS_ARE_FATAL, MPI_ERRORS_RETURN
+
+
     # File IO
     @inline function MPI_File_open(comm, filename, amode)
         file = Base.RefValue(MPI_FILE_NULL)

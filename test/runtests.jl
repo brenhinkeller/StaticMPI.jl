@@ -96,6 +96,38 @@ end
             @test !mpirun(build("mpiabort", dir), 4, dir; quiet = true) # MPI_Abort stops the run, with an exit status that is not 0
         end
 
+        @testset "mpipoint" begin
+            @test mpirun(build("mpipoint", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "point.$r.b")))
+                @test A[1] == 1 # MPI_Initialized
+                r == 0 && @test A[2] == 906 # MPI_Probe, MPI_ANY_SOURCE, MPI_Get_count: (200 + 1) + (300 + 2) + (400 + 3)
+                @test A[3] == 0 # MPI_Iprobe, with no message
+                @test A[4:6] == [1, (r + 3) % 4 + 1, (r + 3) % 4] # MPI_Test
+                @test A[7:8] == [1, 2 * ((r + 3) % 4 + 1)] # MPI_Testall
+                @test A[9] == 1 # MPI_Cancel, MPI_Test_cancelled
+                @test A[10:11] == [r + 1, 30 + r + 1] # MPI_Alltoall
+                @test A[12] == (r + 1) * (r + 2) / 2 # MPI_Scan
+                @test A[13] == (r == 0 ? -1 : r * (r + 1) / 2) # MPI_Exscan
+                @test A[14] == 0 # MPI_Finalized, before MPI_Finalize
+                @test A[15:16] == [10, 4] # MPI_Allreduce of complex numbers
+                @test A[17] == 12 # and of Float16
+            end
+        end
+
+        @testset "mpivariable" begin
+            @test mpirun(build("mpivariable", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "variable.$r.b")))
+                @test A[1:2] == [[1, 5, 15, 34][r + 1], r + 1] # MPI_Scatterv
+                @test A[3:4] == (r == 0 ? [30, 4] : [0, 0]) # MPI_Gatherv
+                @test A[5] == 42 # MPI_Ibcast
+                @test A[6] == (r == 0 ? 10 : 0) # MPI_Igather
+                @test A[7] == (r == 0 ? 4 : 0) # MPI_Ireduce
+                @test A[8] == 10 # MPI_Iallreduce
+            end
+        end
+
         @testset "scattergatherbcast" begin
             @test mpirun(build("scattergatherbcast", dir), 4, dir)
             for i in 0:3
