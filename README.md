@@ -9,8 +9,11 @@ An experimental MPICH-compatible interface for calling [MPI](https://www.mpi-for
 [StaticCompiler.jl](https://github.com/tshort/StaticCompiler.jl) `compile_executable`'d
 standalone Julia executables, building upon the [StaticTools.jl](https://github.com/brenhinkeller/StaticTools.jl) approach.
 
-For all purposes other than compiling standalone exacutables, see
-[MPI.jl](https://github.com/JuliaParallel/MPI.jl) instead.
+For all purposes other than programs which are intended to be compiled to standalone executables, 
+see [MPI.jl](https://github.com/JuliaParallel/MPI.jl) instead.
+If using [StaticRuntime.jl](https://github.com/brenhinkeller/StaticRuntime.jl) for static compilation,
+or an approach includes libjulia (e.g., [`juliac`](https://github.com/JuliaLang/JuliaC.jl)), 
+either approach should be valid.
 
 Currently, only [MPICH](https://www.mpich.org)-style implementations of libmpi
 are supported. A relatively complete low-level interface is provided in the
@@ -45,17 +48,36 @@ since we can be sure it will not be incorrectly GC'd before we are done with it.
 A `Ref` also works for a buffer that is received into, or for a status or a request, but not as a buffer that is only sent from: 
 the compiler may drop the stores to a `Ref` that nothing reads afterwards.
 
-The Julian interface has: `MPI_Init`, `MPI_Init_thread`, `MPI_Finalize`, `MPI_Initialized`, `MPI_Finalized`, `MPI_Abort`,
-`MPI_Comm_size`, `MPI_Comm_rank`, `MPI_Comm_split`, `MPI_Comm_dup`, `MPI_Comm_free`, `MPI_Comm_set_errhandler`,
-`MPI_Send`, `MPI_Isend`, `MPI_Recv`, `MPI_Irecv`, `MPI_Sendrecv`, `MPI_Probe`, `MPI_Iprobe`, `MPI_Wait`, `MPI_Waitany`,
-`MPI_Waitall`, `MPI_Test`, `MPI_Testall`, `MPI_Cancel`, `MPI_Barrier`, `MPI_Bcast`, `MPI_Scatter`, `MPI_Scatterv`,
-`MPI_Gather`, `MPI_Gatherv`, `MPI_Allgather`, `MPI_Alltoall`, `MPI_Reduce`, `MPI_Allreduce`, `MPI_Scan`, `MPI_Exscan`,
-the non-blocking `MPI_Iscatter`, `MPI_Ibcast`, `MPI_Igather`, `MPI_Ireduce` and `MPI_Iallreduce`, the file functions
-(`MPI_File_open`, `MPI_File_read_at`, ...), `MPI_Wtime`, `MPI_Wtick`, and `MPI_Status_source`, `MPI_Status_tag`,
-`MPI_Status_error`, `MPI_Get_count` and `MPI_Test_cancelled` for the status of a receive. The element types are
-the integers, `Bool`, `Float16` (an extension of MPICH), `Float32`, `Float64`, `ComplexF32` and `ComplexF64`. Counts are
-`MPI_Count` (`Int`, the large count functions of MPI 4).
-Anything else of the library is in the [Mpich](src/mpich.jl) submodule.
+The (more) Julian interface includes:
+* **Setup and information:** `MPI_Init`, `MPI_Init_thread`, `MPI_Finalize`, `MPI_Initialized`, `MPI_Finalized`, `MPI_Abort`,
+  `MPI_Wtime`, `MPI_Wtick`, `MPI_Get_processor_name`, `MPI_Get_library_version`, `MPI_Error_string`
+* **Communicators:** `MPI_Comm_size`, `MPI_Comm_rank`, `MPI_Comm_split`, `MPI_Comm_dup`, `MPI_Comm_free`, `MPI_Comm_set_errhandler`
+* **Point to point:** `MPI_Send`, `MPI_Ssend`, `MPI_Recv`, `MPI_Sendrecv`, `MPI_Sendrecv_replace`, `MPI_Probe`, and the non-blocking
+  `MPI_Isend`, `MPI_Issend`, `MPI_Irecv`, `MPI_Iprobe` with `MPI_Wait`, `MPI_Waitany`, `MPI_Waitall`, `MPI_Test`, `MPI_Testall`, `MPI_Cancel`
+* **Collectives:** `MPI_Barrier`, `MPI_Bcast`, `MPI_Scatter`, `MPI_Scatterv`, `MPI_Gather`, `MPI_Gatherv`, `MPI_Allgather`, `MPI_Allgatherv`,
+  `MPI_Alltoall`, `MPI_Alltoallv`, `MPI_Reduce`, `MPI_Allreduce`, `MPI_Reduce_scatter_block`, `MPI_Scan`, `MPI_Exscan`, and the non-blocking
+  `MPI_Iscatter`, `MPI_Ibcast`, `MPI_Igather`, `MPI_Ireduce`, `MPI_Iallreduce`
+* **One-sided:** `MPI_Win_create`, `MPI_Win_fence`, `MPI_Put`, `MPI_Get`, `MPI_Accumulate`, `MPI_Win_free`
+* **Files:** `MPI_File_open`, `MPI_File_close`, `MPI_File_read_at`, `MPI_File_write_at`, ... (and the collective and non-blocking ones)
+* **Derived datatypes:** `MPI_Type_create` (of a struct, tuple or named tuple), `MPI_Type_vector`, `MPI_Typed`, `MPI_Type_size`, `MPI_Type_free`
+* **Status of a receive:** `MPI_Status_source`, `MPI_Status_tag`, `MPI_Status_error`, `MPI_Get_count`, `MPI_Test_cancelled`
+
+The element types are the integers, `Bool`, `Float16` (an extension of MPICH), `Float32`, `Float64`, `ComplexF32` and `ComplexF64`; for
+a struct, a tuple or a named tuple of them (with padding, `NTuple`s and structs in it), make a datatype with `MPI_Type_create` and give it to
+the buffer with `MPI_Typed`:
+```julia
+struct Particle
+    x::Float64
+    id::Int32
+end
+particle = MPI_Type_create(Particle)
+particles = mzeros(Particle, 10)
+MPI_Send(MPI_Typed(particles, particle), dest, tag, comm)
+MPI_Type_free(particle)
+```
+(Such a datatype can be sent, received, broadcast, gathered and scattered, but not reduced.) Counts are `MPI_Count` (`Int`, the large count functions of MPI 4).
+
+The full low-level interface is in the [Mpich](src/mpich.jl) submodule.
 
 ## Examples
 #### Hello World:
@@ -151,6 +173,6 @@ Rank 0 recieved:
 4
 5
 ```
-Since we're compiling to standalone executables, we've used the non-GC-allocating
+Since we're compiling to non-libjulia standalone executables, we've used the non-GC-allocating
 arrays, strings, and IO from [StaticTools.jl](https://github.com/brenhinkeller/StaticTools.jl)
 throughout the above examples.

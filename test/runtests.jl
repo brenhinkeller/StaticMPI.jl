@@ -27,7 +27,7 @@ function mpirun(exe, n, dir, args...; quiet = false)
     return success(pipeline(Cmd(cmd; dir); stdout = devnull, stderr = quiet ? devnull : stderr))
 end
 
-@testset "StaticMPI.jl" begin
+@testset verbose=true "StaticMPI.jl" begin
     @testset "bindings" begin
         @test check(joinpath(@__DIR__, "..", "src", "mpich.jl")) == 0
     end
@@ -125,6 +125,36 @@ end
                 @test A[6] == (r == 0 ? 10 : 0) # MPI_Igather
                 @test A[7] == (r == 0 ? 4 : 0) # MPI_Ireduce
                 @test A[8] == 10 # MPI_Iallreduce
+            end
+        end
+
+        @testset "mpiextra" begin
+            @test mpirun(build("mpiextra", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "extra.$r.b")))
+                left = (r + 3) % 4
+                @test A[1:2] == [left + 1, left + 1] # MPI_Ssend, MPI_Issend
+                @test A[3:4] == [30, 4] # MPI_Allgatherv
+                @test A[5] == (r + 1) * (600 + 4r) # MPI_Alltoallv
+                @test A[6] == 20 # MPI_Reduce_scatter_block
+                @test A[7] == left # MPI_Sendrecv_replace
+                @test A[8] == r + 1 # MPI_Put, MPI_Get
+                @test A[9:10] == (r == 0 ? [11, 4] : [0, 0]) # MPI_Accumulate: 1 + 1 + 2 + 3 + 4 in the first element of the rank 0
+                @test all(>(0), A[11:13]) # the lengths of the text of MPI_Get_processor_name, MPI_Get_library_version, MPI_Error_string
+            end
+        end
+
+        @testset "mpitypes" begin
+            @test mpirun(build("mpitypes", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "types.$r.b")))
+                left = (r + 3) % 4
+                @test A[1] == 13 # MPI_Type_size: 8 + 4 + 1 bytes of data, with the padding
+                @test A[2:8] == [left + 0.5, left + 1, left, left + 0.25, left + 10, left + 20, 2] # a struct with padding, MPI_Sendrecv, MPI_Get_count
+                @test A[9:15] == [1.5, 2.5, 3.5, 4.5, 5, 6, 7] # MPI_Bcast of a struct that has a tuple and a struct
+                r == 0 && @test A[16:19] == [100, 101, 102, 103] # MPI_Gather of structs
+                @test A[20:21] == [left, left + 0.5] # a tuple as a type
+                r == 1 && @test A[22:25] == [11, 12, 13, 14] # MPI_Type_vector: the first row of a matrix
             end
         end
 
