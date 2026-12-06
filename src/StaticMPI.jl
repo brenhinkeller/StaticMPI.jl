@@ -36,6 +36,11 @@ module StaticMPI
     # (see `MPI_Typed`)
     @inline datatype(::Buffer{T}) where T = Mpich.mpitype(T)
 
+    # The element types that the reductions (`MPI_Reduce`, `MPI_Allreduce`, `MPI_Scan`, `MPI_Accumulate`, ...) are for: the
+    # numbers that MPI's operations are defined for. `Float16` is not one: it is moved as 16 bits, and a reduction of it
+    # gives wrong values with the MPICH of some systems (x86_64 macOS), so it is an error and not a wrong answer
+    const Reducible = Union{Bool,Int8,UInt8,Int16,UInt16,Int32,UInt32,Int64,UInt64,Float32,Float64,ComplexF32,ComplexF64}
+
     """
     ```julia
     MPI_Typed(buffer::AbstractArray, datatype::MPI_Datatype, count::Int = length(buffer))
@@ -393,7 +398,7 @@ module StaticMPI
 
     See also: `MPI_Allreduce`.
     """
-    @inline function MPI_Reduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, root::Int, comm::Mpich.MPI_Comm) where T
+    @inline function MPI_Reduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, root::Int, comm::Mpich.MPI_Comm) where T<:Reducible
         Mpich.MPI_Reduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op, root%Int32, comm)
     end
     export MPI_Reduce
@@ -404,7 +409,7 @@ module StaticMPI
     ```
     Like `MPI_Reduce`, with the result in `recvbuf` on every rank of `comm`.
     """
-    @inline function MPI_Allreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T
+    @inline function MPI_Allreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T<:Reducible
         Mpich.MPI_Allreduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op, comm)
     end
     export MPI_Allreduce
@@ -612,10 +617,10 @@ module StaticMPI
         Mpich.MPI_Alltoall_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf) ÷ n, datatype(sendbuf),
                              Ptr{Nothing}(⅋(recvbuf)), length(recvbuf) ÷ n, datatype(recvbuf), comm)
     end
-    @inline function MPI_Scan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T
+    @inline function MPI_Scan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T<:Reducible
         Mpich.MPI_Scan_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op, comm)
     end
-    @inline function MPI_Exscan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T
+    @inline function MPI_Exscan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T<:Reducible
         Mpich.MPI_Exscan_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op, comm)
     end
     export MPI_Alltoall, MPI_Scan, MPI_Exscan
@@ -655,7 +660,7 @@ module StaticMPI
         request[]
     end
     @inline function MPI_Ireduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, root::Int, comm::Mpich.MPI_Comm,
-                                 request::Buffer{Mpich.MPI_Request}) where T
+                                 request::Buffer{Mpich.MPI_Request}) where T<:Reducible
         Mpich.MPI_Ireduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op,
                             root % Int32, comm, ⅋(request))
     end
@@ -665,7 +670,7 @@ module StaticMPI
         request[]
     end
     @inline function MPI_Iallreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm,
-                                    request::Buffer{Mpich.MPI_Request}) where T
+                                    request::Buffer{Mpich.MPI_Request}) where T<:Reducible
         Mpich.MPI_Iallreduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op,
                                comm, ⅋(request))
     end
@@ -765,7 +770,7 @@ module StaticMPI
         Mpich.MPI_Alltoallv_c(Ptr{Nothing}(⅋(sendbuf)), ⅋(sendcounts), ⅋(sdispls), datatype(sendbuf),
                               Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(rdispls), datatype(recvbuf), comm)
     end
-    @inline function MPI_Reduce_scatter_block(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T
+    @inline function MPI_Reduce_scatter_block(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T<:Reducible
         Mpich.MPI_Reduce_scatter_block_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(recvbuf), datatype(sendbuf), op, comm)
     end
     export MPI_Allgatherv, MPI_Alltoallv, MPI_Reduce_scatter_block
@@ -803,7 +808,7 @@ module StaticMPI
         Mpich.MPI_Get_c(Ptr{Nothing}(⅋(origin)), length(origin), datatype(origin), target_rank % Int32,
                         Mpich.MPI_Aint(target_disp), length(origin), datatype(origin), win)
     end
-    @inline function MPI_Accumulate(origin::Buffer{T}, target_rank, target_disp, op::Mpich.MPI_Op, win::Mpich.MPI_Win) where T
+    @inline function MPI_Accumulate(origin::Buffer{T}, target_rank, target_disp, op::Mpich.MPI_Op, win::Mpich.MPI_Win) where T<:Reducible
         Mpich.MPI_Accumulate_c(Ptr{Nothing}(⅋(origin)), length(origin), datatype(origin), target_rank % Int32,
                                Mpich.MPI_Aint(target_disp), length(origin), datatype(origin), op, win)
     end

@@ -62,7 +62,7 @@ The (more) Julian interface includes:
 * **Derived datatypes:** `MPI_Type_create` (of a struct, tuple or named tuple), `MPI_Type_vector`, `MPI_Typed`, `MPI_Type_size`, `MPI_Type_free`
 * **Status of a receive:** `MPI_Status_source`, `MPI_Status_tag`, `MPI_Status_error`, `MPI_Get_count`, `MPI_Test_cancelled`
 
-The element types are the integers, `Bool`, `Float16` (an extension of MPICH), `Float32`, `Float64`, `ComplexF32` and `ComplexF64`; for
+The element types are the integers, `Bool`, `Float16` (moved as its 16 bits, and not reduced: the MPICH of some systems, x86_64 macOS, reduces it wrongly), `Float32`, `Float64`, `ComplexF32` and `ComplexF64`; for
 a struct, a tuple or a named tuple of them (with padding, `NTuple`s and structs in it), make a datatype with `MPI_Type_create` and give it to
 the buffer with `MPI_Typed`:
 ```julia

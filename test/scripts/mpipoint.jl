@@ -98,11 +98,11 @@ function mpipoint(argc, argv)
     out[15] = real(zsum[1])
     out[16] = imag(zsum[1])
     free(z), free(zsum)
-    h = mfill(Float16(world_rank + 1) + Float16(0.5), 1)
-    hsum = mzeros(Float16, 1)
-    MPI_Allreduce(h, hsum, MPI_SUM, comm)
-    out[17] = hsum[1]
-    free(h), free(hsum)
+    # Float16 is moved as its 16 bits: a broadcast of one
+    h = mfill(world_rank == 0 ? Float16(2.5) : Float16(0), 1)
+    MPI_Bcast(h, 0, comm)
+    out[17] = h[1]
+    free(h)
 
     name = c"point.0.b"
     name[7] += world_rank % UInt8

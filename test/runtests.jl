@@ -28,6 +28,14 @@ function mpirun(exe, n, dir, args...; quiet = false)
 end
 
 @testset verbose=true "StaticMPI.jl" begin
+    @testset "Float16 is not reduced" begin
+        # (MPICH reduces it wrongly on some systems: it is an error and not a wrong answer)
+        x = zeros(Float16, 1)
+        @test_throws MethodError MPI_Allreduce(x, x, MPI_SUM, MPI_COMM_WORLD)
+        @test_throws MethodError MPI_Reduce(x, x, MPI_SUM, 0, MPI_COMM_WORLD)
+        @test_throws MethodError MPI_Scan(x, x, MPI_SUM, MPI_COMM_WORLD)
+    end
+
     @testset "bindings" begin
         @test check(joinpath(@__DIR__, "..", "src", "mpich.jl")) == 0
     end
@@ -111,7 +119,7 @@ end
                 @test A[13] == (r == 0 ? -1 : r * (r + 1) / 2) # MPI_Exscan
                 @test A[14] == 0 # MPI_Finalized, before MPI_Finalize
                 @test A[15:16] == [10, 4] # MPI_Allreduce of complex numbers
-                @test A[17] == 12 # and of Float16
+                @test A[17] == 2.5 # a broadcast of a Float16
             end
         end
 
