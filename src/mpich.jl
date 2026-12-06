@@ -192,7 +192,7 @@ const MPI_MAX_INFO_VAL     = 1024
 
 # Other types
 struct MPI_Aint <: AbstractMpichType
-   x::UInt32
+   x::Int64
 end
 struct MPI_Fint <: AbstractMpichType
    x::UInt32
@@ -212,6 +212,10 @@ const MPI_UNIVERSE_SIZE    = 0x64400009
 const MPI_LASTUSEDCODE     = 0x6440000b
 const MPI_APPNUM           = 0x6440000d
 const MPI_UNDEFINED        = (-32766)
+const MPI_PROC_NULL        = (-1)
+const MPI_ANY_SOURCE       = (-2)
+const MPI_ROOT             = (-3)
+const MPI_ANY_TAG          = (-1)
 const MPI_KEYVAL_INVALID   = 0x24000000
 # Window attributes:
 const MPI_WIN_BASE          = 0x66000001
@@ -283,6 +287,7 @@ mpitype(::Type{Float16}) = MPI_UINT16_T
 mpitype(::Type{Float32}) = MPI_FLOAT
 mpitype(::Type{Float64}) = MPI_DOUBLE
 export mpitype
+export MPI_UNDEFINED, MPI_PROC_NULL, MPI_ANY_SOURCE, MPI_ROOT, MPI_ANY_TAG
 
 # Functions
 # Initialize and finalize
@@ -290,7 +295,7 @@ export mpitype
 @inline MPI_Finalize() = @symbolcall MPI_Finalize()::Int32
 @inline MPI_Initialized(flag::Ptr{Int32}) = @symbolcall MPI_Initialized(flag::Ptr{Int32})::Int32
 @inline MPI_Abort(comm::MPI_Comm, errorcode::Int32) = @symbolcall MPI_Abort(comm.x::UInt32, errorcode::Int32)::Int32
-@inline MPI_Finalized(flag::Ptr{Int32}) = @symbolcall MPI_Free_mem(ptr::Ptr{Nothing})::Int32
+@inline MPI_Finalized(flag::Ptr{Int32}) = @symbolcall MPI_Finalized(flag::Ptr{Int32})::Int32
 
 # MPI Communicators
 @inline MPI_Comm_size(comm::MPI_Comm, size::Ptr{Int32}) = @symbolcall MPI_Comm_size(comm.x::UInt32, size::Ptr{Int32})::Int32
@@ -316,7 +321,7 @@ export mpitype
 @inline MPI_Group_translate_ranks(group1::MPI_Group, n::Int32, ranks1::Ptr{Int32}, group2::MPI_Group, ranks2::Ptr{Int32}) =
    @symbolcall MPI_Group_translate_ranks(group1.x::UInt32, n::Int32, ranks1::Ptr{Int32}, group2.x::UInt32, ranks2::Ptr{Int32})::Int32
 @inline MPI_Group_compare(group1::MPI_Group, group2::MPI_Group, result::Ptr{Int32}) = @symbolcall MPI_Group_compare(group1.x::UInt32, group2.x::UInt32, result::Ptr{Int32})::Int32
-@inline MPI_Comm_group(comm::MPI_Comm, group::Ptr{MPI_Group}) = @symbolcall MPI_Group_compare(group1.x::UInt32, group2.x::UInt32, result::Ptr{Int32})::Int32
+@inline MPI_Comm_group(comm::MPI_Comm, group::Ptr{MPI_Group}) = @symbolcall MPI_Comm_group(comm.x::UInt32, group::Ptr{MPI_Group})::Int32
 @inline MPI_Group_union(group1::MPI_Group, group2::MPI_Group, newgroup::Ptr{MPI_Group}) = @symbolcall MPI_Group_union(group1.x::UInt32, group2.x::UInt32, newgroup::Ptr{MPI_Group})::Int32
 @inline MPI_Group_intersection(group1::MPI_Group, group2::MPI_Group, newgroup::Ptr{MPI_Group}) = @symbolcall MPI_Group_intersection(group1.x::UInt32, group2.x::UInt32, newgroup::Ptr{MPI_Group})::Int32
 @inline MPI_Group_difference(group1::MPI_Group, group2::MPI_Group, newgroup::Ptr{MPI_Group}) = @symbolcall MPI_Group_difference(group1.x::UInt32, group2.x::UInt32, newgroup::Ptr{MPI_Group})::Int32
@@ -455,7 +460,7 @@ export mpitype
    @symbolcall MPI_Dist_graph_neighbors_count(comm.x::UInt32, indegree::Ptr{Int32}, outdegree::Ptr{Int32}, weighted::Ptr{Int32})::Int32
 @inline MPI_Dist_graph_neighbors(comm::MPI_Comm, maxindegree::Int32, sources::Ptr{Int32},
    sourceweights::Ptr{Int32}, maxoutdegree::Int32, destinations::Ptr{Int32}, destweights::Ptr{Int32}) =
-   @symbolcall @inline MPI_Dist_graph_neighbors(comm::MPI_Comm, maxindegree::Int32, sources::Ptr{Int32},
+   @symbolcall MPI_Dist_graph_neighbors(comm.x::UInt32, maxindegree::Int32, sources::Ptr{Int32},
       sourceweights::Ptr{Int32}, maxoutdegree::Int32, destinations::Ptr{Int32}, destweights::Ptr{Int32})::Int32
 
 # Synchronization: wait until request[s] completed
@@ -505,7 +510,7 @@ export mpitype
 @inline MPI_Buffer_attach(buffer::Ptr{Nothing}, size::Int32) =
    @symbolcall MPI_Buffer_attach(buffer::Ptr{Nothing}, size::Int32)::Int32
 @inline MPI_Buffer_detach(buffer_addr::Ptr{Nothing}, size::Ptr{Int32}) =
-   @symbolcall MPI_Buffer_attach(buffer::Ptr{Nothing}, size::Int32)::Int32
+   @symbolcall MPI_Buffer_detach(buffer_addr::Ptr{Nothing}, size::Ptr{Int32})::Int32
 
 
 # Probes:
@@ -516,7 +521,7 @@ export mpitype
 @inline MPI_Improbe(source::Int32, tag::Int32, comm::MPI_Comm, flag::Ptr{Int32}, message::Ptr{MPI_Message}, status::Ptr{MPI_Status}) =
    @symbolcall MPI_Improbe(source::Int32, tag::Int32, comm.x::UInt32, flag::Ptr{Int32}, message::Ptr{MPI_Message}, status::Ptr{MPI_Status})::Int32
 @inline MPI_Imrecv(buf::Ptr{Nothing}, count::Int32, datatype::MPI_Datatype, message::Ptr{MPI_Message}, request::Ptr{MPI_Request}) =
-   @symbolcall MPI_Imrecv(buf::Ptr{Nothing}, count::Int32, datatype.x::UInt32, message::Ptr{MPI_Message}, request::Ptr{MPI_Request})
+   @symbolcall MPI_Imrecv(buf::Ptr{Nothing}, count::Int32, datatype.x::UInt32, message::Ptr{MPI_Message}, request::Ptr{MPI_Request})::Int32
 @inline MPI_Mprobe(source::Int32, tag::Int32, comm::MPI_Comm, message::Ptr{MPI_Message}, status::Ptr{MPI_Status}) =
    @symbolcall MPI_Mprobe(source::Int32, tag::Int32, comm.x::UInt32, message::Ptr{MPI_Message}, status::Ptr{MPI_Status})::Int32
 @inline MPI_Mrecv(buf::Ptr{Nothing}, count::Int32, datatype::MPI_Datatype, message::Ptr{MPI_Message}, status::Ptr{MPI_Status}) =
@@ -635,8 +640,8 @@ export mpitype
    @symbolcall MPI_Comm_create_group(comm.x::UInt32, group.x::UInt32, tag::Int32, newcomm::Ptr{MPI_Comm})::Int32
 
 # MPI_Aint addressing arithmetic:
-@inline MPI_Aint_add(base::MPI_Aint, disp::MPI_Aint) = @symbolcall MPI_Aint_add(base.x::UInt32, disp.x::UInt32)::Int32
-@inline MPI_Aint_diff(addr1::MPI_Aint, addr2::MPI_Aint) = @symbolcall MPI_Aint_diff(addr1.x::UInt32, addr2.x::UInt32)::Int32
+@inline MPI_Aint_add(base::MPI_Aint, disp::MPI_Aint) = @symbolcall MPI_Aint_add(base.x::Int64, disp.x::Int64)::Int32
+@inline MPI_Aint_diff(addr1::MPI_Aint, addr2::MPI_Aint) = @symbolcall MPI_Aint_diff(addr1.x::Int64, addr2.x::Int64)::Int32
 
 # Type-related functions
 @inline MPI_Type_contiguous(count::Int32, oldtype::MPI_Datatype, newtype::Ptr{MPI_Datatype}) =
@@ -644,7 +649,7 @@ export mpitype
 @inline MPI_Type_vector(count::Int32, blocklength::Int32, stride::Int32, oldtype::MPI_Datatype, newtype::Ptr{MPI_Datatype}) =
    @symbolcall MPI_Type_vector(count::Int32, blocklength::Int32, stride::Int32, oldtype.x::UInt32, newtype::Ptr{MPI_Datatype})::Int32
 @inline MPI_Type_hvector(count::Int32, blocklength::Int32, stride::MPI_Aint, oldtype::MPI_Datatype, newtype::Ptr{MPI_Datatype}) =
-   @symbolcall MPI_Type_hvector(count::Int32, blocklength::Int32, stride.x::UInt32, oldtype.x::UInt32, newtype::Ptr{MPI_Datatype})::Int32
+   @symbolcall MPI_Type_hvector(count::Int32, blocklength::Int32, stride.x::Int64, oldtype.x::UInt32, newtype::Ptr{MPI_Datatype})::Int32
 @inline MPI_Type_indexed(count::Int32, array_of_blocklengths::Ptr{Int32}, array_of_displacements::Ptr{Int32}, oldtype::MPI_Datatype, newtype::Ptr{MPI_Datatype}) =
    @symbolcall MPI_Type_indexed(count::Int32, array_of_blocklengths::Ptr{Int32}, array_of_displacements::Ptr{Int32}, oldtype.x::UInt32, newtype::Ptr{MPI_Datatype})::Int32
 @inline MPI_Type_hindexed(count::Int32, array_of_blocklengths::Ptr{Int32}, array_of_displacements::Ptr{MPI_Aint}, oldtype::MPI_Datatype, newtype::Ptr{MPI_Datatype}) =
@@ -678,13 +683,13 @@ export mpitype
 @inline MPI_Type_create_hindexed(count::Int32, array_of_blocklengths::Ptr{Int32}, array_of_displacements::Ptr{MPI_Aint}, oldtype::MPI_Datatype, newtype::Ptr{MPI_Datatype}) =
    @symbolcall MPI_Type_create_hindexed(count::Int32, array_of_blocklengths::Ptr{Int32}, array_of_displacements::Ptr{MPI_Aint}, oldtype.x::UInt32, newtype::Ptr{MPI_Datatype})::Int32
 @inline MPI_Type_create_hvector(count::Int32, blocklength::Int32, stride::MPI_Aint, oldtype::MPI_Datatype, newtype::Ptr{MPI_Datatype}) =
-   @symbolcall MPI_Type_create_hvector(count::Int32, blocklength::Int32, stride.x::UInt32, oldtype.x::UInt32, newtype::Ptr{MPI_Datatype})::Int32
+   @symbolcall MPI_Type_create_hvector(count::Int32, blocklength::Int32, stride.x::Int64, oldtype.x::UInt32, newtype::Ptr{MPI_Datatype})::Int32
 @inline MPI_Type_create_indexed_block(count::Int32, blocklength::Int32, array_of_displacements::Ptr{Int32}, oldtype::MPI_Datatype, newtype::Ptr{MPI_Datatype}) =
    @symbolcall MPI_Type_create_indexed_block(count::Int32, blocklength::Int32, array_of_displacements::Ptr{Int32}, oldtype.x::UInt32, newtype::Ptr{MPI_Datatype})::Int32
 @inline MPI_Type_create_hindexed_block(count::Int32, blocklength::Int32, array_of_displacements::Ptr{MPI_Aint}, oldtype::MPI_Datatype, newtype::Ptr{MPI_Datatype}) =
    @symbolcall MPI_Type_create_hindexed_block(count::Int32, blocklength::Int32, array_of_displacements::Ptr{MPI_Aint}, oldtype.x::UInt32, newtype::Ptr{MPI_Datatype})::Int32
 @inline MPI_Type_create_resized(oldtype::MPI_Datatype, lb::MPI_Aint, extent::MPI_Aint, newtype::Ptr{MPI_Datatype}) =
-   @symbolcall MPI_Type_create_resized(oldtype.x::UInt32, lb.x::UInt32, extent.x::UInt32, newtype::Ptr{MPI_Datatype})::Int32
+   @symbolcall MPI_Type_create_resized(oldtype.x::UInt32, lb.x::Int64, extent.x::Int64, newtype::Ptr{MPI_Datatype})::Int32
 @inline MPI_Type_create_struct(count::Int32, array_of_blocklengths::Ptr{Int32}, array_of_displacements::Ptr{MPI_Aint}, array_of_types::Ptr{MPI_Datatype}, newtype::Ptr{MPI_Datatype}) =
    @symbolcall MPI_Type_create_struct(count::Int32, array_of_blocklengths::Ptr{Int32}, array_of_displacements::Ptr{MPI_Aint}, array_of_types::Ptr{MPI_Datatype}, newtype::Ptr{MPI_Datatype})::Int32
 @inline MPI_Type_create_subarray(ndims::Int32, array_of_sizes::Ptr{Int32}, array_of_subsizes::Ptr{Int32}, array_of_starts::Ptr{Int32}, order::Int32, oldtype::MPI_Datatype, newtype::Ptr{MPI_Datatype}) =
@@ -694,9 +699,9 @@ export mpitype
 @inline MPI_Type_get_true_extent(datatype::MPI_Datatype, true_lb::Ptr{MPI_Aint}, true_extent::Ptr{MPI_Aint}) =
    @symbolcall MPI_Type_get_true_extent(datatype.x::UInt32, true_lb::Ptr{MPI_Aint}, true_extent::Ptr{MPI_Aint})::Int32
 @inline MPI_Pack_external(datarep::Ptr{UInt8}, inbuf::Ptr{Nothing}, incount::Int32, datatype::MPI_Datatype, outbuf::Ptr{Nothing}, outsize::MPI_Aint, position::Ptr{MPI_Aint}) =
-   @symbolcall MPI_Pack_external(datarep::Ptr{UInt8}, inbuf::Ptr{Nothing}, incount::Int32, datatype.x::UInt32, outbuf::Ptr{Nothing}, outsize.x::UInt32, position::Ptr{MPI_Aint})::Int32
+   @symbolcall MPI_Pack_external(datarep::Ptr{UInt8}, inbuf::Ptr{Nothing}, incount::Int32, datatype.x::UInt32, outbuf::Ptr{Nothing}, outsize.x::Int64, position::Ptr{MPI_Aint})::Int32
 @inline MPI_Unpack_external(datarep::Ptr{UInt8}, inbuf::Ptr{Nothing}, insize::MPI_Aint, position::Ptr{MPI_Aint}, outbuf::Ptr{Nothing}, outcount::Int32, datatype::MPI_Datatype) =
-   @symbolcall MPI_Unpack_external(datarep::Ptr{UInt8}, inbuf::Ptr{Nothing}, insize.x::UInt32, position::Ptr{MPI_Aint}, outbuf::Ptr{Nothing}, outcount::Int32, datatype.x::UInt32)::Int32
+   @symbolcall MPI_Unpack_external(datarep::Ptr{UInt8}, inbuf::Ptr{Nothing}, insize.x::Int64, position::Ptr{MPI_Aint}, outbuf::Ptr{Nothing}, outcount::Int32, datatype.x::UInt32)::Int32
 
 
 # Process Creation and Management:
@@ -732,20 +737,20 @@ export mpitype
 
 # Memory management:
 @inline MPI_Alloc_mem(size::MPI_Aint, info::MPI_Info, ptr::Ptr{Nothing}) =
-   @symbolcall MPI_Alloc_mem(size.x::UInt32, info.x::UInt32, ptr::Ptr{Nothing})::Int32
-@inline MPI_Free_mem(base::Ptr{Nothing}) = @symbolcall MPI_Free_mem(ptr::Ptr{Nothing})::Int32
+   @symbolcall MPI_Alloc_mem(size.x::Int64, info.x::UInt32, ptr::Ptr{Nothing})::Int32
+@inline MPI_Free_mem(base::Ptr{Nothing}) = @symbolcall MPI_Free_mem(base::Ptr{Nothing})::Int32
 
 
 # One-Sided Communications:
 @inline MPI_Accumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype::MPI_Datatype, target_rank::Int32, target_disp::MPI_Aint, target_count::Int32, target_datatype::MPI_Datatype, op::MPI_Op, win::MPI_Win) =
-   @symbolcall MPI_Accumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, target_rank::Int32, target_disp.x::UInt32, target_count::Int32, target_datatype.x::UInt32, op.x::UInt32, win.x::UInt32)::Int32
+   @symbolcall MPI_Accumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, target_rank::Int32, target_disp.x::Int64, target_count::Int32, target_datatype.x::UInt32, op.x::UInt32, win.x::UInt32)::Int32
 @inline MPI_Get(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype::MPI_Datatype, target_rank::Int32, target_disp::MPI_Aint, target_count::Int32, target_datatype::MPI_Datatype, win::MPI_Win) =
-   @symbolcall MPI_Get(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, target_rank::Int32, target_disp.x::UInt32, target_count::Int32, target_datatype.x::UInt32, win.x::UInt32) =::Int32
+   @symbolcall MPI_Get(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, target_rank::Int32, target_disp.x::Int64, target_count::Int32, target_datatype.x::UInt32, win.x::UInt32)::Int32
 @inline MPI_Put(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype::MPI_Datatype, target_rank::Int32, target_disp::MPI_Aint, target_count::Int32, target_datatype::MPI_Datatype, win::MPI_Win) =
-   @symbolcall MPI_Put(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, target_rank::Int32, target_disp.x::UInt32, target_count::Int32, target_datatype.x::UInt32, win.x::UInt32)::Int32
+   @symbolcall MPI_Put(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, target_rank::Int32, target_disp.x::Int64, target_count::Int32, target_datatype.x::UInt32, win.x::UInt32)::Int32
 @inline MPI_Win_complete(win::MPI_Win) = @symbolcall MPI_Win_complete(win.x::UInt32)::Int32
 @inline MPI_Win_create(base::Ptr{Nothing}, size::MPI_Aint, disp_unit::Int32, info::MPI_Info, comm::MPI_Comm, win::Ptr{MPI_Win}) =
-   @symbolcall MPI_Win_create(base::Ptr{Nothing}, size.x::UInt32, disp_unit::Int32, info.x::UInt32, comm.x::UInt32, win::Ptr{MPI_Win})::Int32
+   @symbolcall MPI_Win_create(base::Ptr{Nothing}, size.x::Int64, disp_unit::Int32, info.x::UInt32, comm.x::UInt32, win::Ptr{MPI_Win})::Int32
 @inline MPI_Win_fence(assert::Int32, win::MPI_Win) = @symbolcall MPI_Win_fence(assert::Int32, win.x::UInt32)::Int32
 @inline MPI_Win_free(win::Ptr{MPI_Win}) = @symbolcall MPI_Win_free(win::Ptr{MPI_Win})::Int32
 @inline MPI_Win_get_group(win::MPI_Win, group::Ptr{MPI_Group}) = @symbolcall MPI_Win_get_group(win.x::UInt32, group::Ptr{MPI_Group})::Int32
@@ -758,36 +763,36 @@ export mpitype
 
 # MPI-3 One-Sided Communication Routines:
 @inline MPI_Win_allocate(size::MPI_Aint, disp_unit::Int32, info::MPI_Info, comm::MPI_Comm, baseptr::Ptr{Nothing}, win::Ptr{MPI_Win}) =
-   @symbolcall MPI_Win_allocate(size.x::UInt32, disp_unit::Int32, info.x::UInt32, comm.x::UInt32, baseptr::Ptr{Nothing}, win::Ptr{MPI_Win})::Int32
+   @symbolcall MPI_Win_allocate(size.x::Int64, disp_unit::Int32, info.x::UInt32, comm.x::UInt32, baseptr::Ptr{Nothing}, win::Ptr{MPI_Win})::Int32
 @inline MPI_Win_allocate_shared(size::MPI_Aint, disp_unit::Int32, info::MPI_Info, comm::MPI_Comm, baseptr::Ptr{Nothing}, win::Ptr{MPI_Win}) =
-   @symbolcall MPI_Win_allocate_shared(size.x::UInt32, disp_unit::Int32, info.x::UInt32, comm.x::UInt32, baseptr::Ptr{Nothing}, win::Ptr{MPI_Win})::Int32
+   @symbolcall MPI_Win_allocate_shared(size.x::Int64, disp_unit::Int32, info.x::UInt32, comm.x::UInt32, baseptr::Ptr{Nothing}, win::Ptr{MPI_Win})::Int32
 @inline MPI_Win_shared_query(win::MPI_Win, rank::Int32, MPI_Asize::Ptr{Int32}, disp_unit::Ptr{Int32}, baseptr::Ptr{Nothing}) =
    @symbolcall MPI_Win_shared_query(win.x::UInt32, rank::Int32, MPI_Asize::Ptr{Int32}, disp_unit::Ptr{Int32}, baseptr::Ptr{Nothing})::Int32
 @inline MPI_Win_create_dynamic(info::MPI_Info, comm::MPI_Comm, win::Ptr{MPI_Win}) =
    @symbolcall MPI_Win_create_dynamic(info.x::UInt32, comm.x::UInt32, win::Ptr{MPI_Win})::Int32
 @inline MPI_Win_attach(win::MPI_Win, base::Ptr{Nothing}, size::MPI_Aint) =
-   @symbolcall MPI_Win_attach(win.x::UInt32, base::Ptr{Nothing}, size.x::UInt32)::Int32
+   @symbolcall MPI_Win_attach(win.x::UInt32, base::Ptr{Nothing}, size.x::Int64)::Int32
 @inline MPI_Win_detach(win::MPI_Win, base::Ptr{Nothing}) = @symbolcall MPI_Win_detach(win.x::UInt32, base::Ptr{Nothing})::Int32
 @inline MPI_Win_get_info(win::MPI_Win, info_used::Ptr{MPI_Info}) = @symbolcall MPI_Win_get_info(win.x::UInt32, info_used::Ptr{MPI_Info})::Int32
 @inline MPI_Win_set_info(win::MPI_Win, info::MPI_Info) = @symbolcall MPI_Win_set_info(win.x::UInt32, info.x::UInt32)::Int32
 @inline MPI_Get_accumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype::MPI_Datatype, result_addr::Ptr{Nothing}, result_count::Int32, result_datatype::MPI_Datatype,
    target_rank::Int32, target_disp::MPI_Aint, target_count::Int32, target_datatype::MPI_Datatype, op::MPI_Op, win::MPI_Win) =
    @symbolcall MPI_Get_accumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, result_addr::Ptr{Nothing}, result_count::Int32, result_datatype.x::UInt32,
-      target_rank::Int32, target_disp.x::UInt32, target_count::Int32, target_datatype.x::UInt32, op.x::UInt32, win.x::UInt32)::Int32
+      target_rank::Int32, target_disp.x::Int64, target_count::Int32, target_datatype.x::UInt32, op.x::UInt32, win.x::UInt32)::Int32
 @inline MPI_Fetch_and_op(origin_addr::Ptr{Nothing}, result_addr::Ptr{Nothing}, datatype::MPI_Datatype, target_rank::Int32, target_disp::MPI_Aint, op::MPI_Op, win::MPI_Win) =
-   @symbolcall MPI_Fetch_and_op(origin_addr::Ptr{Nothing}, result_addr::Ptr{Nothing}, datatypewin.x::UInt32, target_rank::Int32, target_disp.x::UInt32, op.x::UInt32, win.x::UInt32)::Int32
+   @symbolcall MPI_Fetch_and_op(origin_addr::Ptr{Nothing}, result_addr::Ptr{Nothing}, datatype.x::UInt32, target_rank::Int32, target_disp.x::Int64, op.x::UInt32, win.x::UInt32)::Int32
 @inline MPI_Compare_and_swap(origin_addr::Ptr{Nothing}, compare_addr::Ptr{Nothing}, result_addr::Ptr{Nothing}, datatype::MPI_Datatype, target_rank::Int32, target_disp::MPI_Aint, win::MPI_Win) =
-   @symbolcall MPI_Compare_and_swap(origin_addr::Ptr{Nothing}, compare_addr::Ptr{Nothing}, result_addr::Ptr{Nothing}, datatypewin.x::UInt32, target_rank::Int32, target_disp.x::UInt32, win.x::UInt32)::Int32
+   @symbolcall MPI_Compare_and_swap(origin_addr::Ptr{Nothing}, compare_addr::Ptr{Nothing}, result_addr::Ptr{Nothing}, datatype.x::UInt32, target_rank::Int32, target_disp.x::Int64, win.x::UInt32)::Int32
 @inline MPI_Rput(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype::MPI_Datatype, target_rank::Int32, target_disp::MPI_Aint, target_count::Int32, target_datatype::MPI_Datatype, win::MPI_Win, request::Ptr{MPI_Request}) =
-   @symbolcall MPI_Rput(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatypewin.x::UInt32, target_rank::Int32, target_disp.x::UInt32, target_count::Int32, target_datatypewin.x::UInt32, win.x::UInt32, request::Ptr{MPI_Request})::Int32
+   @symbolcall MPI_Rput(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, target_rank::Int32, target_disp.x::Int64, target_count::Int32, target_datatype.x::UInt32, win.x::UInt32, request::Ptr{MPI_Request})::Int32
 @inline MPI_Rget(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype::MPI_Datatype, target_rank::Int32, target_disp::MPI_Aint, target_count::Int32, target_datatype::MPI_Datatype, win::MPI_Win, request::Ptr{MPI_Request}) =
-   @symbolcall MPI_Rget(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatypewin.x::UInt32, target_rank::Int32, target_disp.x::UInt32, target_count::Int32, target_datatypewin.x::UInt32, win.x::UInt32, request::Ptr{MPI_Request})::Int32
+   @symbolcall MPI_Rget(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, target_rank::Int32, target_disp.x::Int64, target_count::Int32, target_datatype.x::UInt32, win.x::UInt32, request::Ptr{MPI_Request})::Int32
 @inline MPI_Raccumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype::MPI_Datatype, target_rank::Int32, target_disp::MPI_Aint, target_count::Int32, target_datatype::MPI_Datatype, op::MPI_Op, win::MPI_Win, request::Ptr{MPI_Request}) =
-   @symbolcall MPI_Raccumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatypewin.x::UInt32, target_rank::Int32, target_disp.x::UInt32, target_count::Int32, target_datatypewin.x::UInt32, op.x::UInt32, win.x::UInt32, request::Ptr{MPI_Request})::Int32
+   @symbolcall MPI_Raccumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, target_rank::Int32, target_disp.x::Int64, target_count::Int32, target_datatype.x::UInt32, op.x::UInt32, win.x::UInt32, request::Ptr{MPI_Request})::Int32
 @inline MPI_Rget_accumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype::MPI_Datatype, result_addr::Ptr{Nothing}, result_count::Int32, result_datatype::MPI_Datatype,
    target_rank::Int32, target_disp::MPI_Aint, target_count::Int32, target_datatype::MPI_Datatype, op::MPI_Op, win::MPI_Win, request::Ptr{MPI_Request}) =
-   @symbolcall MPI_Rget_accumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatypeinfo_used::Ptr{MPI_Info}, result_addr::Ptr{Nothing}, result_count::Int32, result_datatypeinfo_used::Ptr{MPI_Info},
-      target_rank::Int32, target_disp.x::UInt32, target_count::Int32, target_datatypeinfo_used::Ptr{MPI_Info}, op.x::UInt32, win.x::UInt32, request::Ptr{MPI_Request})::Int32
+   @symbolcall MPI_Rget_accumulate(origin_addr::Ptr{Nothing}, origin_count::Int32, origin_datatype.x::UInt32, result_addr::Ptr{Nothing}, result_count::Int32, result_datatype.x::UInt32,
+      target_rank::Int32, target_disp.x::Int64, target_count::Int32, target_datatype.x::UInt32, op.x::UInt32, win.x::UInt32, request::Ptr{MPI_Request})::Int32
 @inline MPI_Win_lock_all(assert::Int32, win::MPI_Win) = @symbolcall MPI_Win_lock_all(assert::Int32, win.x::UInt32)::Int32
 @inline MPI_Win_unlock_all(win::MPI_Win) = @symbolcall MPI_Win_unlock_all(win.x::UInt32)::Int32
 @inline MPI_Win_flush(rank::Int32, win::MPI_Win) = @symbolcall MPI_Win_flush(rank::Int32, win.x::UInt32)::Int32
@@ -823,7 +828,7 @@ export mpitype
 @inline MPI_File_get_info(file::MPI_File, info_used::Ptr{MPI_Info}) = @symbolcall MPI_File_get_info(file.x::Ptr{UInt8}, info_used::Ptr{MPI_Info})::Int32
 
 @inline MPI_File_set_view(file::MPI_File, disp::MPI_Offset, etype::MPI_Datatype, filetype::MPI_Datatype, datarep::Ptr{UInt8}, info::MPI_Info) =
-	@symbolcall MPI_File_set_view(file.x::Ptr{UInt8}, disp::Int64, etype.x::UInt32, filetype.x::UInt32, datarep::Ptr{UInt8}, info.x::UInt8)::Int32
+	@symbolcall MPI_File_set_view(file.x::Ptr{UInt8}, disp::Int64, etype.x::UInt32, filetype.x::UInt32, datarep::Ptr{UInt8}, info.x::UInt32)::Int32
 @inline MPI_File_get_view(file::MPI_File, disp::Ptr{MPI_Offset}, etype::Ptr{MPI_Datatype}, filetype::Ptr{MPI_Datatype}, datarep::Ptr{UInt8}) =
 	@symbolcall MPI_File_get_view(file.x::Ptr{UInt8}, disp::Ptr{Int64}, etype::Ptr{MPI_Datatype}, filetype::Ptr{MPI_Datatype}, datarep::Ptr{UInt8})::Int32
 
@@ -914,7 +919,7 @@ export mpitype
 const MPIX_GPU_SUPPORT_CUDA  = 0
 const MPIX_GPU_SUPPORT_ZE    = 1
 const MPIX_GPU_SUPPORT_HIP   = 2
-@inline MPIX_GPU_query_support(gpu_type::Int32, is_supported::Ptr{Int32}) = MPIX_GPU_query_support(gpu_type::Int32, is_supported::Ptr{Int32})::Int32
+@inline MPIX_GPU_query_support(gpu_type::Int32, is_supported::Ptr{Int32}) = @symbolcall MPIX_GPU_query_support(gpu_type::Int32, is_supported::Ptr{Int32})::Int32
 @inline MPIX_Query_cuda_support() = @symbolcall MPIX_Query_cuda_support()::Int32
 
 # Various utility functions
@@ -951,7 +956,7 @@ const MPIX_GPU_SUPPORT_HIP   = 2
 @inline MPI_Cart_shift(comm::MPI_Comm, direction::Int32, disp::Int32, rank_source::Ptr{Int32}, rank_dest::Ptr{Int32}) =
    @symbolcall MPI_Cart_shift(comm.x::UInt32, direction::Int32, disp::Int32, rank_source::Ptr{Int32}, rank_dest::Ptr{Int32})::Int32
 @inline MPI_Cart_sub(comm::MPI_Comm, remain_dims::Ptr{Int32}, newcomm::Ptr{MPI_Comm}) =
-   @symbolcall MPI_Cart_ub(comm.x::UInt32, remain_dims::Ptr{Int32}, newcomm::Ptr{MPI_Comm})::Int32
+   @symbolcall MPI_Cart_sub(comm.x::UInt32, remain_dims::Ptr{Int32}, newcomm::Ptr{MPI_Comm})::Int32
 @inline MPI_Cart_map(comm::MPI_Comm, ndims::Int32, dims::Ptr{Int32}, periods::Ptr{Int32}, newrank::Ptr{Int32}) =
    @symbolcall MPI_Cart_map(comm.x::UInt32, ndims::Int32, dims::Ptr{Int32}, periods::Ptr{Int32}, newrank::Ptr{Int32})::Int32
 @inline MPI_Graph_map(comm::MPI_Comm, nnodes::Int32, indx::Ptr{Int32}, edges::Ptr{Int32}, newrank::Ptr{Int32}) =
@@ -1017,5 +1022,28 @@ const MPIX_GPU_SUPPORT_HIP   = 2
    @symbolcall MPI_File_iread_c(file.x::Ptr{UInt8}, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, request::Ptr{MPIO_Request})::Int32
 @inline MPI_File_iwrite_c(file::MPI_File, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, request::Ptr{MPIO_Request}) =
    @symbolcall MPI_File_iwrite_c(file.x::Ptr{UInt8}, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, request::Ptr{MPIO_Request})::Int32
+@inline MPI_Reduce_c(sendbuf::Ptr{Nothing}, recvbuf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, op::MPI_Op, root::Int32, comm::MPI_Comm) =
+   @symbolcall MPI_Reduce_c(sendbuf::Ptr{Nothing}, recvbuf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, op.x::UInt32, root::Int32, comm.x::UInt32)::Int32
+@inline MPI_Allreduce_c(sendbuf::Ptr{Nothing}, recvbuf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, op::MPI_Op, comm::MPI_Comm) =
+   @symbolcall MPI_Allreduce_c(sendbuf::Ptr{Nothing}, recvbuf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, op.x::UInt32, comm.x::UInt32)::Int32
+@inline MPI_Allgather_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, comm::MPI_Comm) =
+   @symbolcall MPI_Allgather_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, comm.x::UInt32)::Int32
+
+@inline MPI_Wtime() = @symbolcall MPI_Wtime()::Float64
+@inline MPI_Wtick() = @symbolcall MPI_Wtick()::Float64
+@inline MPI_Init_thread(argc::Ptr{Int32}, argv::Ptr{Ptr{Ptr{UInt8}}}, required::Int32, provided::Ptr{Int32}) =
+   @symbolcall MPI_Init_thread(argc::Ptr{Int32}, argv::Ptr{Ptr{Ptr{UInt8}}}, required::Int32, provided::Ptr{Int32})::Int32
+@inline MPI_Comm_set_errhandler(comm::MPI_Comm, errhandler::MPI_Errhandler) =
+   @symbolcall MPI_Comm_set_errhandler(comm.x::UInt32, errhandler.x::UInt32)::Int32
+@inline MPI_Get_count_c(status::Ptr{MPI_Status}, datatype::MPI_Datatype, count::Ptr{Int64}) =
+   @symbolcall MPI_Get_count_c(status::Ptr{MPI_Status}, datatype.x::UInt32, count::Ptr{Int64})::Int32
+@inline MPI_Sendrecv_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype, dest::Int32,
+   sendtag::Int32, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, source::Int32,
+   recvtag::Int32, comm::MPI_Comm, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_Sendrecv_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32, dest::Int32,
+      sendtag::Int32, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, source::Int32,
+      recvtag::Int32, comm.x::UInt32, status::Ptr{MPI_Status})::Int32
 
 end # module

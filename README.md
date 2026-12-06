@@ -39,6 +39,20 @@ true
 If any MPI functions herein were somehow ever called *without* linking to libmpi
 one way or another, expect segfaults!
 
+Buffers (what is sent, and what is received into) are arrays, preferably the malloc'd ones of
+[StaticTools.jl](https://github.com/brenhinkeller/StaticTools.jl) (`mzeros`, `mfill`, ...), which have to stay
+alive until the operation is finished (`MPI_Wait` for a non-blocking one). A `Ref` also works for something that
+is received into, or for a status or a request, but not as something that is only sent from: the compiler may
+drop the stores to a `Ref` that nothing reads afterwards, and the library then sends what was in memory.
+
+The Julian interface has: `MPI_Init`, `MPI_Finalize`, `MPI_Comm_size`, `MPI_Comm_rank`, `MPI_Comm_split`,
+`MPI_Comm_dup`, `MPI_Comm_free`, `MPI_Send`, `MPI_Isend`, `MPI_Recv`, `MPI_Irecv`, `MPI_Sendrecv`, `MPI_Wait`,
+`MPI_Waitany`, `MPI_Waitall`, `MPI_Barrier`, `MPI_Bcast`, `MPI_Scatter`, `MPI_Iscatter`, `MPI_Gather`,
+`MPI_Allgather`, `MPI_Reduce`, `MPI_Allreduce`, the file functions (`MPI_File_open`, `MPI_File_read_at`, ...),
+`MPI_Wtime`, `MPI_Wtick`, `MPI_Abort`, and `MPI_Status_source`, `MPI_Status_tag`, `MPI_Status_error` and
+`MPI_Get_count` for the status of a receive. Counts are `MPI_Count` (`Int`, the large count functions of MPI 4).
+Anything else of the library is in the [Mpich](src/mpich.jl) submodule.
+
 ## Examples
 #### Hello World:
 ```julia
@@ -73,7 +87,8 @@ Hello from 0 of 4 processors!
 #### Send and recieve:
 ```julia
 using StaticCompiler, StaticTools, StaticMPI, MPICH_jll
-libpath = dirname(MPICH_jll.libmpi_path)
+# The folders of libmpi and of what it needs (libhwloc): the linker has to find them on Linux, and the program when it runs
+libdirs = unique([dirname(MPICH_jll.libmpi_path); filter(d -> !isempty(d) && !startswith(d, dirname(Sys.BINDIR)), split(MPICH_jll.LIBPATH[], ':'))])
 
 # Function to compile
 function mpisendrecv(argc, argv)
@@ -111,10 +126,10 @@ end
 
 # Compile it to binary executable
 compile_executable(mpisendrecv, (Int, Ptr{Ptr{UInt8}}), "./";
-    cflags=`-lmpi -L$libpath -Wl,-rpath,$libpath`
+    cflags=`-lmpi $(["-L$d" for d in libdirs]) $(["-Wl,-rpath,$d" for d in libdirs])`
     # -lmpi instructs compiler to link against libmpi.so / libmpi.dylib
-    # -L$libpath tells the compiler about the path to libmpi
-    # -Wl,-rpath,$libpath tells the linker about the path to libmpi (not needed on all systems)
+    # -L tells the compiler about the paths to libmpi and its dependencies
+    # -Wl,-rpath records them in the executable, so that it finds them when it runs (not needed on all systems)
 )
 ```
 Since this example linked to the `libmpi` from [MPICH_jll](https://github.com/JuliaBinaryWrappers/MPICH_jll.jl), let's also use the `mpiexec` `from MPICH_jll`.

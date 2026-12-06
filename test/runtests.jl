@@ -2,23 +2,36 @@ using Test
 using StaticCompiler, StaticTools, StaticMPI
 using MPICH_jll
 
+include("bindings.jl") # (`check`: that each binding of `src/mpich.jl` calls its function with its arguments)
+
+# The flags to link against the libmpi of MPICH_jll: its folder, and those of what it needs (libhwloc, which the linker
+# has to find for libmpi on Linux, and the program to find when it runs): `MPICH_jll.LIBPATH`, without Julia's own
+function mpiflags()
+    julia_dirs = (Sys.BINDIR, dirname(Sys.BINDIR))
+    dirs = [d for d in split(MPICH_jll.LIBPATH[], Sys.iswindows() ? ';' : ':') if !isempty(d) && !any(j -> startswith(d, j), julia_dirs)]
+    dirs = unique([dirname(MPICH_jll.libmpi_path); dirs])
+    return `-lm -lmpi $(["-L$d" for d in dirs]) $(["-Wl,-rpath,$d" for d in dirs])`
+end
+
 # Compile `scripts/<name>.jl` (which defines a function `<name>(argc, argv)`) to an
 # executable in `dir`, linking against the libmpi of MPICH_jll (StaticTools and StaticCompiler only)
 function build(name, dir)
     f = include(joinpath(@__DIR__, "scripts", "$name.jl")) # the last expression is the function definition
-    libdir = dirname(MPICH_jll.libmpi_path)
-    Base.invokelatest(compile_executable, f, (Int, Ptr{Ptr{UInt8}}), dir, name;
-        cflags = `-lm -lmpi -L$libdir -Wl,-rpath,$libdir`)
+    Base.invokelatest(compile_executable, f, (Int, Ptr{Ptr{UInt8}}), dir, name; cflags = mpiflags())
     return joinpath(dir, name)
 end
 
 # Run an executable on `n` ranks in `dir`; returns true on success
-function mpirun(exe, n, dir, args...)
+function mpirun(exe, n, dir, args...; quiet = false)
     cmd = `$(MPICH_jll.mpiexec()) -np $n $exe $args`
-    return success(pipeline(Cmd(cmd; dir); stdout = devnull))
+    return success(pipeline(Cmd(cmd; dir); stdout = devnull, stderr = quiet ? devnull : stderr))
 end
 
 @testset "StaticMPI.jl" begin
+    @testset "bindings" begin
+        @test check(joinpath(@__DIR__, "..", "src", "mpich.jl")) == 0
+    end
+
     @test MPICH_jll.is_available()
     @test isfile(MPICH_jll.libmpi_path)
 
@@ -52,6 +65,35 @@ end
             A = parsedlm(Float64, StaticString(joinpath(dir, "results.csv")), ',')
             @test A ≈ [-0.1075215, -2.110675, -0.6649428]
             free(A)
+        end
+
+        @testset "mpicollectives" begin
+            @test mpirun(build("mpicollectives", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "collectives.$r.b")))
+                @test A[1:3] == [3r + 1, 3r + 2, 3r + 3] # MPI_Scatter
+                @test A[4:6] == [3r + 1, 3r + 2, 3r + 3] # MPI_Iscatter, MPI_Wait
+                @test A[7] == 10 # MPI_Allreduce
+                @test A[8] == (r == 0 ? 4 : 0) # MPI_Reduce
+                @test A[9:12] == [1, 2, 3, 4] # MPI_Allgather
+            end
+        end
+
+        @testset "mpicomm" begin
+            @test mpirun(build("mpicomm", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "comm.$r.b")))
+                left = (r + 3) % 4
+                @test A[1:4] == [left, left, 7, 1] # MPI_Sendrecv, the status of it, MPI_Get_count
+                @test A[5:6] == [2, r ÷ 2] # MPI_Comm_split
+                @test A[7] == (iseven(r) ? 2 : 4) # a reduction on the new communicator
+                @test A[8] == 4 # MPI_Comm_dup
+                @test A[9:10] == [1, 1] # MPI_Wtime, MPI_Wtick
+            end
+        end
+
+        @testset "mpiabort" begin
+            @test !mpirun(build("mpiabort", dir), 4, dir; quiet = true) # MPI_Abort stops the run, with an exit status that is not 0
         end
 
         @testset "scattergatherbcast" begin

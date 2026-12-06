@@ -5,6 +5,17 @@ module StaticMPI
     using Libdl
 
     const Buffer{T} = Union{AbstractArray{T}, Ref{T}}
+
+    # Call `f` with a pointer to `x`, for a function of the library that reads (and may change) what the pointer
+    # points to. It is in memory that is allocated for it: a pointer to a `Ref` that nothing reads after the call
+    # is not reliable (the compiler can drop the stores to it, and the library reads what is there)
+    @inline function with_pointer(f::F, x::T) where {F,T}
+        p = Ptr{T}(malloc(sizeof(T)))
+        unsafe_store!(p, x)
+        result = f(p)
+        free(p)
+        return result
+    end
     # For use from Julia (rather than from a compiled executable), make the
     # symbols of MPICH's libmpi globally visible if no libmpi is loaded yet
     function __init__()
@@ -31,7 +42,8 @@ module StaticMPI
     MPI_THREAD_MULTIPLE, MPI_IDENT, MPI_CONGRUENT, MPI_SIMILAR, MPI_UNEQUAL,
     MPI_MODE_RDONLY, MPI_MODE_RDWR, MPI_MODE_WRONLY, MPI_MODE_CREATE, MPI_MODE_EXCL,
     MPI_MODE_DELETE_ON_CLOSE, MPI_MODE_UNIQUE_OPEN, MPI_MODE_APPEND,
-    MPI_MODE_SEQUENTIAL, MPI_SEEK_SET, MPI_SEEK_CUR, MPI_SEEK_END, MPI_SUCCESS
+    MPI_MODE_SEQUENTIAL, MPI_SEEK_SET, MPI_SEEK_CUR, MPI_SEEK_END, MPI_SUCCESS,
+    MPI_UNDEFINED, MPI_PROC_NULL, MPI_ANY_SOURCE, MPI_ROOT, MPI_ANY_TAG
 
 
     """
@@ -220,7 +232,9 @@ module StaticMPI
     @inline MPI_Wait(request, status::Buffer{Mpich.MPI_Status}) = Mpich.MPI_Wait(⅋(request), ⅋(status))
     @inline function MPI_Wait(request::Mpich.MPI_Request)
         status = Base.RefValue(MPI_STATUS_NULL)
-        MPI_Wait(Base.RefValue(request), status)
+        with_pointer(request) do p
+            Mpich.MPI_Wait(p, ⅋(status))
+        end
         status[]
     end
     export MPI_Wait
@@ -280,10 +294,20 @@ module StaticMPI
     end
     export MPI_Bcast
 
+    """
+    ```julia
+    MPI_Scatter(sendbuf::Buffer, recvbuf::Buffer, root::Int, comm::MPI_Comm)
+    ```
+    Send consecutive pieces of `sendbuf` (on the rank `root`) of `length(recvbuf)` elements each to the ranks
+    of `comm` in order, each of which receives its piece in `recvbuf`. On the root, `sendbuf` has to have
+    `length(recvbuf)` elements for each rank; on the others it is not used.
+
+    See also: `MPI_Gather`, `MPI_Iscatter`.
+    """
     @inline function MPI_Scatter(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, root::Int, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
         sendbufptr = Ptr{Nothing}(⅋(sendbuf))
         recvbufptr = Ptr{Nothing}(⅋(recvbuf))
-        Mpich.MPI_Scatter_c(sendbufptr, length(sendbuf), Mpich.mpitype(Tₛ),
+        Mpich.MPI_Scatter_c(sendbufptr, length(recvbuf), Mpich.mpitype(Tₛ),
                           recvbufptr, length(recvbuf), Mpich.mpitype(Tᵣ), root%Int32, comm)
     end
     export MPI_Scatter
@@ -297,11 +321,20 @@ module StaticMPI
     @inline function MPI_Iscatter(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, root::Int, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) where {Tₛ, Tᵣ}
         sendbufptr = Ptr{Nothing}(⅋(sendbuf))
         recvbufptr = Ptr{Nothing}(⅋(recvbuf))
-        Mpich.MPI_Iscatter_c(sendbufptr, length(sendbuf), Mpich.mpitype(Tₛ),
+        Mpich.MPI_Iscatter_c(sendbufptr, length(recvbuf), Mpich.mpitype(Tₛ),
                           recvbufptr, length(recvbuf), Mpich.mpitype(Tᵣ), root%Int32, comm, ⅋(request))
     end
     export MPI_Iscatter
 
+    """
+    ```julia
+    MPI_Gather(sendbuf::Buffer, recvbuf::Buffer, root::Int, comm::MPI_Comm)
+    ```
+    Collect `sendbuf` of each rank of `comm` into `recvbuf` on the rank `root`, in the order of the ranks:
+    `recvbuf` has to have `length(sendbuf)` elements for each rank there, and is not used on the others.
+
+    See also: `MPI_Scatter`, `MPI_Allgather`.
+    """
     @inline function MPI_Gather(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, root::Int, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
         sendbufptr = Ptr{Nothing}(⅋(sendbuf))
         recvbufptr = Ptr{Nothing}(⅋(recvbuf))
@@ -309,6 +342,135 @@ module StaticMPI
                          recvbufptr, length(sendbuf), Mpich.mpitype(Tᵣ), root%Int32, comm)
     end
     export MPI_Gather
+
+
+    """
+    ```julia
+    MPI_Allgather(sendbuf::Buffer, recvbuf::Buffer, comm::MPI_Comm)
+    ```
+    Like `MPI_Gather`, with the result in `recvbuf` on every rank of `comm`.
+    """
+    @inline function MPI_Allgather(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
+        sendbufptr = Ptr{Nothing}(⅋(sendbuf))
+        recvbufptr = Ptr{Nothing}(⅋(recvbuf))
+        Mpich.MPI_Allgather_c(sendbufptr, length(sendbuf), Mpich.mpitype(Tₛ),
+                              recvbufptr, length(sendbuf), Mpich.mpitype(Tᵣ), comm)
+    end
+    export MPI_Allgather
+
+    """
+    ```julia
+    MPI_Reduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, root::Int, comm::MPI_Comm)
+    ```
+    Combine the elements of `sendbuf` of the ranks of `comm`, one by one, with the operation `op`
+    (`MPI_SUM`, `MPI_MAX`, ...), and put the result in `recvbuf` on the rank `root`.
+
+    See also: `MPI_Allreduce`.
+    """
+    @inline function MPI_Reduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, root::Int, comm::Mpich.MPI_Comm) where T
+        Mpich.MPI_Reduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), Mpich.mpitype(T), op, root%Int32, comm)
+    end
+    export MPI_Reduce
+
+    """
+    ```julia
+    MPI_Allreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, comm::MPI_Comm)
+    ```
+    Like `MPI_Reduce`, with the result in `recvbuf` on every rank of `comm`.
+    """
+    @inline function MPI_Allreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T
+        Mpich.MPI_Allreduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), Mpich.mpitype(T), op, comm)
+    end
+    export MPI_Allreduce
+
+
+    """
+    ```julia
+    MPI_Wtime()
+    MPI_Wtick()
+    ```
+    The time in seconds since some time in the past that is the same for the whole run of the calling task
+    (`MPI_Wtime`), and the resolution of that clock (`MPI_Wtick`).
+    """
+    @inline MPI_Wtime() = Mpich.MPI_Wtime()
+    @inline MPI_Wtick() = Mpich.MPI_Wtick()
+    export MPI_Wtime, MPI_Wtick
+
+    """
+    ```julia
+    MPI_Abort(comm::MPI_Comm, errorcode::Int)
+    ```
+    Stop the tasks of the communicator `comm` (all of them, if it is `MPI_COMM_WORLD`), with the exit status
+    `errorcode`.
+    """
+    @inline MPI_Abort(comm::Mpich.MPI_Comm, errorcode::Integer) = Mpich.MPI_Abort(comm, errorcode % Int32)
+    export MPI_Abort
+
+    """
+    ```julia
+    MPI_Status_source(status::MPI_Status)
+    MPI_Status_tag(status::MPI_Status)
+    MPI_Status_error(status::MPI_Status)
+    MPI_Get_count(status::MPI_Status, T::Type)
+    ```
+    The rank of the sender, the tag, and the error code of a message that was received, as the `status` of
+    the receive says (`MPI_Recv`, `MPI_Wait`, `MPI_Sendrecv`, ...), and how many elements of type `T` it has.
+    """
+    @inline MPI_Status_source(status::Mpich.MPI_Status) = Int(status.MPI_SOURCE % Int32)
+    @inline MPI_Status_tag(status::Mpich.MPI_Status) = Int(status.MPI_TAG % Int32)
+    @inline MPI_Status_error(status::Mpich.MPI_Status) = Int(status.MPI_ERROR % Int32)
+    @inline function MPI_Get_count(status::Mpich.MPI_Status, ::Type{T}) where T
+        count = Base.RefValue(zero(Int64))
+        with_pointer(status) do p
+            Mpich.MPI_Get_count_c(p, Mpich.mpitype(T), ⅋(count))
+        end
+        count[]
+    end
+    export MPI_Status_source, MPI_Status_tag, MPI_Status_error, MPI_Get_count
+
+    """
+    ```julia
+    MPI_Sendrecv(sendbuf::Buffer, dest::Int, sendtag::Int, recvbuf::Buffer, source::Int, recvtag::Int, comm::MPI_Comm, status::Buffer{MPI_Status})
+    status = MPI_Sendrecv(sendbuf, dest, sendtag, recvbuf, source, recvtag, comm)
+    ```
+    Send `sendbuf` to the rank `dest` and receive into `recvbuf` from the rank `source` in one call, which
+    does not deadlock when the ranks send to each other (as in a ring).
+    """
+    @inline function MPI_Sendrecv(sendbuf, dest, sendtag, recvbuf, source, recvtag, comm::Mpich.MPI_Comm)
+        status = Base.RefValue(MPI_STATUS_NULL)
+        MPI_Sendrecv(sendbuf, dest, sendtag, recvbuf, source, recvtag, comm, status)
+        status[]
+    end
+    @inline function MPI_Sendrecv(sendbuf::Buffer{Tₛ}, dest, sendtag, recvbuf::Buffer{Tᵣ}, source, recvtag, comm::Mpich.MPI_Comm,
+                                  status::Buffer{Mpich.MPI_Status}) where {Tₛ, Tᵣ}
+        Mpich.MPI_Sendrecv_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf), Mpich.mpitype(Tₛ), dest % Int32, sendtag % Int32,
+                             Ptr{Nothing}(⅋(recvbuf)), length(recvbuf), Mpich.mpitype(Tᵣ), source % Int32, recvtag % Int32,
+                             comm, ⅋(status))
+    end
+    export MPI_Sendrecv
+
+    """
+    ```julia
+    newcomm = MPI_Comm_split(comm::MPI_Comm, color::Int, key::Int)
+    newcomm = MPI_Comm_dup(comm::MPI_Comm)
+    MPI_Comm_free(comm::MPI_Comm)
+    ```
+    Make a communicator of the ranks of `comm` that have the same `color` (and `MPI_COMM_NULL` for those that
+    have `MPI_UNDEFINED`), ordered by `key`; make a copy of `comm`; free a communicator that was made (the
+    argument is not changed: the communicator is not to be used afterwards).
+    """
+    @inline function MPI_Comm_split(comm::Mpich.MPI_Comm, color::Integer, key::Integer)
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Comm_split(comm, color % Int32, key % Int32, ⅋(newcomm))
+        newcomm[]
+    end
+    @inline function MPI_Comm_dup(comm::Mpich.MPI_Comm)
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Comm_dup(comm, ⅋(newcomm))
+        newcomm[]
+    end
+    @inline MPI_Comm_free(comm::Mpich.MPI_Comm) = with_pointer(Mpich.MPI_Comm_free, comm)
+    export MPI_Comm_split, MPI_Comm_dup, MPI_Comm_free
 
 
     # File IO
@@ -322,7 +484,7 @@ module StaticMPI
     end
     export MPI_File_open
 
-    @inline MPI_File_close(file::Mpich.MPI_File) = MPI_File_close(Base.RefValue(file))
+    @inline MPI_File_close(file::Mpich.MPI_File) = with_pointer(Mpich.MPI_File_close, file)
     @inline MPI_File_close(file::Buffer{Mpich.MPI_File}) = Mpich.MPI_File_close(⅋(file))
     export MPI_File_close
 
