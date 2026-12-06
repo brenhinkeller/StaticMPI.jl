@@ -1,8 +1,3 @@
-using StaticCompiler, StaticTools, MPICH_jll
-using StaticMPI
-using LoopVectorization
-libpath = joinpath(first(splitdir(MPICH_jll.PATH[])), "lib")
-
 # This is not actually a practical/fast matmul,
 # just a way to test inter-process communication
 function mpimatmul(argc, argv)
@@ -79,10 +74,10 @@ function mpimatmul(argc, argv)
 			(row < 0) && break
 
 			# Do work
-			@turbo for i ∈ 1:size(A, 2)
+			for i ∈ 1:size(A, 2)
 				buffer[i] = A[row, i]
 			end
-			@turbo for j = 1:size(B,2)
+			for j = 1:size(B,2)
 				Crowj = zero(eltype(A))
 				for i = 1:size(A,2)
 					Crowj += buffer[i] * B[i,j]
@@ -97,8 +92,5 @@ function mpimatmul(argc, argv)
 	end
 	free(A), free(B), free(C)
 	MPI_Finalize()
+	return 0
 end
-
-compile_executable(mpimatmul, (Int, Ptr{Ptr{UInt8}}), "./",
-	cflags = `-lm -lmpi -L$libpath -Wl,-rpath,$libpath`
-)

@@ -73,11 +73,11 @@ Hello from 0 of 4 processors!
 #### Send and recieve:
 ```julia
 using StaticCompiler, StaticTools, StaticMPI, MPICH_jll
-libpath = joinpath(first(splitdir(MPICH_jll.PATH[])), "lib")
+libpath = dirname(MPICH_jll.libmpi_path)
 
 # Function to compile
 function mpisendrecv(argc, argv)
-    MPI_Init(argc, argv) == MPI_SUCCESS || error(c"MPI failed to initialize\n")
+    MPI_Init(argc, argv) == MPI_SUCCESS || return 1
 
     comm = MPI_COMM_WORLD
     world_size, world_rank = MPI_Comm_size(comm), MPI_Comm_rank(comm)
@@ -106,6 +106,7 @@ function mpisendrecv(argc, argv)
         free(x)
     end
     MPI_Finalize()
+    return 0
 end
 
 # Compile it to binary executable
@@ -118,7 +119,7 @@ compile_executable(mpisendrecv, (Int, Ptr{Ptr{UInt8}}), "./";
 ```
 Since this example linked to the `libmpi` from [MPICH_jll](https://github.com/JuliaBinaryWrappers/MPICH_jll.jl), let's also use the `mpiexec` `from MPICH_jll`.
 ```julia
-shell> $(MPICH_jll.PATH[])/mpiexec -np 6 ./mpisendrecv
+julia> MPICH_jll.mpiexec() do exe; run(`$exe -np 6 ./mpisendrecv`); end
 Rank 1, sending 1
 Rank 2, sending 2
 Rank 3, sending 3

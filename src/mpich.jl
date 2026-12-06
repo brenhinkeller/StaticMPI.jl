@@ -286,7 +286,7 @@ export mpitype
 
 # Functions
 # Initialize and finalize
-@inline MPI_Init(argc::Ptr{Int}, argv::Ptr{Ptr{Ptr{UInt8}}}) = @symbolcall MPI_Init(argc::Ptr{Int}, argv::Ptr{Ptr{Ptr{UInt8}}})::Int32
+@inline MPI_Init(argc::Ptr{Int32}, argv::Ptr{Ptr{Ptr{UInt8}}}) = @symbolcall MPI_Init(argc::Ptr{Int32}, argv::Ptr{Ptr{Ptr{UInt8}}})::Int32
 @inline MPI_Finalize() = @symbolcall MPI_Finalize()::Int32
 @inline MPI_Initialized(flag::Ptr{Int32}) = @symbolcall MPI_Initialized(flag::Ptr{Int32})::Int32
 @inline MPI_Abort(comm::MPI_Comm, errorcode::Int32) = @symbolcall MPI_Abort(comm.x::UInt32, errorcode::Int32)::Int32
@@ -969,5 +969,53 @@ const MPIX_GPU_SUPPORT_HIP   = 2
 @inline MPI_Error_class(errorcode::Int32, errorclass::Ptr{Int32}) =
    @symbolcall MPI_Error_class(errorcode::Int32, errorclass::Ptr{Int32})::Int32
 
+
+# Large-count variants (MPI 4.0): counts are `MPI_Count` (`Int64`) rather than `Int32`
+@inline MPI_Recv_c( buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, source::Int32, tag::Int32, comm::MPI_Comm, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_Recv_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, source::Int32, tag::Int32, comm.x::UInt32, status::Ptr{MPI_Status})::Int32
+@inline MPI_Irecv_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, source::Int32, tag::Int32, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Irecv_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, source::Int32, tag::Int32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Send_c( buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, dest::Int32, tag::Int32, comm::MPI_Comm) =
+   @symbolcall MPI_Send_c( buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, dest::Int32, tag::Int32, comm.x::UInt32)::Int32
+@inline MPI_Isend_c( buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, dest::Int32, tag::Int32, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Isend_c( buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, dest::Int32, tag::Int32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Bcast_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, root::Int32, comm::MPI_Comm) =
+   @symbolcall MPI_Bcast_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, root::Int32, comm.x::UInt32)::Int32
+@inline MPI_Scatter_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, root::Int32, comm::MPI_Comm) =
+   @symbolcall MPI_Scatter_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, root::Int32, comm.x::UInt32)::Int32
+@inline MPI_Iscatter_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype, recvbuf::Ptr{Nothing},
+   recvcount::Int64, recvtype::MPI_Datatype, root::Int32, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Iscatter_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32, recvbuf::Ptr{Nothing},
+      recvcount::Int64, recvtype.x::UInt32, root::Int32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Gather_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, root::Int32, comm::MPI_Comm) =
+   @symbolcall MPI_Gather_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, root::Int32, comm.x::UInt32)::Int32
+@inline MPI_File_read_at_c(file::MPI_File, offset::MPI_Offset, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_File_read_at_c(file.x::Ptr{UInt8}, offset::Int64, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, status::Ptr{MPI_Status})::Int32
+@inline MPI_File_read_at_all_c(file::MPI_File, offset::MPI_Offset, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_File_read_at_all_c(file.x::Ptr{UInt8}, offset::Int64, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, status::Ptr{MPI_Status})::Int32
+@inline MPI_File_write_at_c(file::MPI_File, offset::MPI_Offset, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_File_write_at_c(file.x::Ptr{UInt8}, offset::Int64, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, status::Ptr{MPI_Status})::Int32
+@inline MPI_File_write_at_all_c(file::MPI_File, offset::MPI_Offset, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_File_write_at_all_c(file.x::Ptr{UInt8}, offset::Int64, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, status::Ptr{MPI_Status})::Int32
+@inline MPI_File_iread_at_c(file::MPI_File, offset::MPI_Offset, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, request::Ptr{MPIO_Request}) =
+   @symbolcall MPI_File_iread_at_c(file.x::Ptr{UInt8}, offset::Int64, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, request::Ptr{MPIO_Request})::Int32
+@inline MPI_File_iwrite_at_c(file::MPI_File, offset::MPI_Offset, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, request::Ptr{MPIO_Request}) =
+   @symbolcall MPI_File_iwrite_at_c(file.x::Ptr{UInt8}, offset::Int64, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, request::Ptr{MPIO_Request})::Int32
+@inline MPI_File_read_c(file::MPI_File, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_File_read_c(file.x::Ptr{UInt8}, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, status::Ptr{MPI_Status})::Int32
+@inline MPI_File_read_all_c(file::MPI_File, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_File_read_all_c(file.x::Ptr{UInt8}, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, status::Ptr{MPI_Status})::Int32
+@inline MPI_File_write_c(file::MPI_File, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_File_write_c(file.x::Ptr{UInt8}, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, status::Ptr{MPI_Status})::Int32
+@inline MPI_File_write_all_c(file::MPI_File, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_File_write_all_c(file.x::Ptr{UInt8}, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, status::Ptr{MPI_Status})::Int32
+@inline MPI_File_iread_c(file::MPI_File, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, request::Ptr{MPIO_Request}) =
+   @symbolcall MPI_File_iread_c(file.x::Ptr{UInt8}, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, request::Ptr{MPIO_Request})::Int32
+@inline MPI_File_iwrite_c(file::MPI_File, buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, request::Ptr{MPIO_Request}) =
+   @symbolcall MPI_File_iwrite_c(file.x::Ptr{UInt8}, buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, request::Ptr{MPIO_Request})::Int32
 
 end # module

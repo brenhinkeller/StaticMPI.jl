@@ -5,16 +5,14 @@ module StaticMPI
     using Libdl
 
     const Buffer{T} = Union{AbstractArray{T}, Ref{T}}
-    const libmpiptr = Ref(C_NULL)
+    # For use from Julia (rather than from a compiled executable), make the
+    # symbols of MPICH's libmpi globally visible if no libmpi is loaded yet
     function __init__()
-        # Check if any libmpi is already loaded
         handle = Ptr{Nothing}(StaticTools.RTLD_DEFAULT)
         if ccall(:dlsym, Ptr{Cvoid}, (Ptr{Nothing}, Cstring), handle, "MPI_Init") == C_NULL
             if MPICH_jll.is_available()
-                # If not, load
-                path_to_libmpi = joinpath(first(splitdir(MPICH_jll.PATH[])), "lib", "libmpi")
-                libmpiptr[] = Libdl.dlopen(path_to_libmpi, RTLD_GLOBAL)
-                (libmpiptr[] == C_NULL) && @warn "Could not load MPICH_JLL libmpi"
+                Libdl.dlopen(MPICH_jll.libmpi_path, RTLD_GLOBAL) == C_NULL &&
+                    @warn "Could not load MPICH_jll libmpi"
             end
         end
     end
@@ -44,15 +42,16 @@ module StaticMPI
     Initialize the execution environment of the calling MPI task for single-
     threaded execution. The optional arguments `argc` and `argv` are the
     traditional argument count and argument value pointer variables passed to a
-    compiled executable by the operating system.
+    compiled executable by the operating system; they are accepted so that the
+    call looks as in C, but `MPI_Init(NULL, NULL)` is what is called, which the
+    standard allows.
 
     Returns `MPI_SUCCESS` on success
     """
-    @inline MPI_Init() = MPI_Init(0, ⅋(Base.RefValue(Ptr{UInt8}(C_NULL))))
-    @inline function MPI_Init(argc::Int, argv::Ptr{Ptr{UInt8}})
-        c,v = Base.RefValue(argc), Base.RefValue(argv)
-        Mpich.MPI_Init(⅋(c), ⅋(v))
-    end
+    @inline MPI_Init() = Mpich.MPI_Init(Ptr{Int32}(C_NULL), Ptr{Ptr{Ptr{UInt8}}}(C_NULL))
+    # (`argc` and `argv` are not passed on: the standard allows `MPI_Init(NULL, NULL)`, and a pointer to a `Ref` that is
+    # only read by the call is not reliable: the compiler can drop the stores to it, and the library reads what is there)
+    @inline MPI_Init(argc::Int, argv::Ptr{Ptr{UInt8}}) = MPI_Init()
     export MPI_Init
 
     """
@@ -111,7 +110,7 @@ module StaticMPI
     end
     @inline function MPI_Recv(buffer::Buffer{T}, source, tag, comm::Mpich.MPI_Comm, status::Buffer{Mpich.MPI_Status}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_Recv(bufptr, length(buffer)%Int32, Mpich.mpitype(T), source%Int32, tag%Int32, comm, ⅋(status))
+        Mpich.MPI_Recv_c(bufptr, length(buffer), Mpich.mpitype(T), source%Int32, tag%Int32, comm, ⅋(status))
     end
     export MPI_Recv
 
@@ -139,7 +138,7 @@ module StaticMPI
     end
     @inline function MPI_Irecv(buffer::Buffer{T}, source, tag, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_Irecv(bufptr, length(buffer)%Int32, Mpich.mpitype(T), source%Int32, tag%Int32, comm, ⅋(request))
+        Mpich.MPI_Irecv_c(bufptr, length(buffer), Mpich.mpitype(T), source%Int32, tag%Int32, comm, ⅋(request))
     end
     export MPI_Irecv
 
@@ -159,7 +158,7 @@ module StaticMPI
     """
     @inline function MPI_Send(buffer::Buffer{T}, dest, tag, comm::Mpich.MPI_Comm) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_Send(bufptr, length(buffer)%Int32, Mpich.mpitype(T), dest%Int32, tag%Int32, comm)
+        Mpich.MPI_Send_c(bufptr, length(buffer), Mpich.mpitype(T), dest%Int32, tag%Int32, comm)
     end
     export MPI_Send
 
@@ -187,7 +186,7 @@ module StaticMPI
     end
     @inline function MPI_Isend(buffer::Buffer{T}, dest, tag, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_Isend(bufptr, length(buffer)%Int32, Mpich.mpitype(T), dest%Int32, tag%Int32, comm, ⅋(request))
+        Mpich.MPI_Isend_c(bufptr, length(buffer), Mpich.mpitype(T), dest%Int32, tag%Int32, comm, ⅋(request))
     end
     export MPI_Isend
 
@@ -277,15 +276,15 @@ module StaticMPI
 
     @inline function MPI_Bcast(buffer::Buffer{T}, root::Int, comm::Mpich.MPI_Comm) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_Bcast(bufptr, length(buffer)%Int32, Mpich.mpitype(T), root%Int32, comm)
+        Mpich.MPI_Bcast_c(bufptr, length(buffer), Mpich.mpitype(T), root%Int32, comm)
     end
     export MPI_Bcast
 
     @inline function MPI_Scatter(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, root::Int, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
         sendbufptr = Ptr{Nothing}(⅋(sendbuf))
         recvbufptr = Ptr{Nothing}(⅋(recvbuf))
-        Mpich.MPI_Scatter(sendbufptr, length(sendbuf)%Int32, Mpich.mpitype(Tₛ),
-                          recvbufptr, length(recvbuf)%Int32, Mpich.mpitype(Tᵣ), root%Int32, comm)
+        Mpich.MPI_Scatter_c(sendbufptr, length(sendbuf), Mpich.mpitype(Tₛ),
+                          recvbufptr, length(recvbuf), Mpich.mpitype(Tᵣ), root%Int32, comm)
     end
     export MPI_Scatter
 
@@ -298,16 +297,16 @@ module StaticMPI
     @inline function MPI_Iscatter(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, root::Int, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) where {Tₛ, Tᵣ}
         sendbufptr = Ptr{Nothing}(⅋(sendbuf))
         recvbufptr = Ptr{Nothing}(⅋(recvbuf))
-        Mpich.MPI_Iscatter(sendbufptr, length(sendbuf)%Int32, Mpich.mpitype(Tₛ),
-                          recvbufptr, length(recvbuf)%Int32, Mpich.mpitype(Tᵣ), root%Int32, comm, ⅋(request))
+        Mpich.MPI_Iscatter_c(sendbufptr, length(sendbuf), Mpich.mpitype(Tₛ),
+                          recvbufptr, length(recvbuf), Mpich.mpitype(Tᵣ), root%Int32, comm, ⅋(request))
     end
     export MPI_Iscatter
 
     @inline function MPI_Gather(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, root::Int, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
         sendbufptr = Ptr{Nothing}(⅋(sendbuf))
         recvbufptr = Ptr{Nothing}(⅋(recvbuf))
-        Mpich.MPI_Gather(sendbufptr, length(sendbuf)%Int32, Mpich.mpitype(Tₛ),
-                         recvbufptr, length(sendbuf)%Int32, Mpich.mpitype(Tᵣ), root%Int32, comm)
+        Mpich.MPI_Gather_c(sendbufptr, length(sendbuf), Mpich.mpitype(Tₛ),
+                         recvbufptr, length(sendbuf), Mpich.mpitype(Tᵣ), root%Int32, comm)
     end
     export MPI_Gather
 
@@ -335,7 +334,7 @@ module StaticMPI
     end
     @inline function MPI_File_read_at(file::Mpich.MPI_File, offset::Int64, buffer::Buffer{T}, status::Buffer{Mpich.MPI_Status}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_read_at(file, offset, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(status))
+        Mpich.MPI_File_read_at_c(file, offset, bufptr, length(buffer), Mpich.mpitype(T), ⅋(status))
     end
     export MPI_File_read_at
 
@@ -346,7 +345,7 @@ module StaticMPI
     end
     @inline function MPI_File_read_at_all(file::Mpich.MPI_File, offset::Int64, buffer::Buffer{T}, status::Buffer{Mpich.MPI_Status}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_read_at_all(file, offset, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(status))
+        Mpich.MPI_File_read_at_all_c(file, offset, bufptr, length(buffer), Mpich.mpitype(T), ⅋(status))
     end
     export MPI_File_read_at_all
 
@@ -357,7 +356,7 @@ module StaticMPI
     end
     @inline function MPI_File_write_at(file::Mpich.MPI_File, offset::Int64, buffer::Buffer{T}, status::Buffer{Mpich.MPI_Status}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_write_at(file, offset, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(status))
+        Mpich.MPI_File_write_at_c(file, offset, bufptr, length(buffer), Mpich.mpitype(T), ⅋(status))
     end
     export MPI_File_write_at
 
@@ -368,7 +367,7 @@ module StaticMPI
     end
     @inline function MPI_File_write_at_all(file::Mpich.MPI_File, offset::Int64, buffer::Buffer{T}, status::Buffer{Mpich.MPI_Status}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_write_at_all(file, offset, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(status))
+        Mpich.MPI_File_write_at_all_c(file, offset, bufptr, length(buffer), Mpich.mpitype(T), ⅋(status))
     end
     export MPI_File_write_at_all
 
@@ -380,7 +379,7 @@ module StaticMPI
     end
     @inline function MPI_File_iread_at(file::Mpich.MPI_File, offset::Int64, buffer::Buffer{T}, request::Buffer{Mpich.MPI_Request}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_iread_at(file, offset, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(request))
+        Mpich.MPI_File_iread_at_c(file, offset, bufptr, length(buffer), Mpich.mpitype(T), ⅋(request))
     end
     export MPI_File_iread_at
 
@@ -391,7 +390,7 @@ module StaticMPI
     end
     @inline function MPI_File_iwrite_at(file::Mpich.MPI_File, offset::Int64, buffer::Buffer{T}, request::Buffer{Mpich.MPI_Request}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_iwrite_at(file, offset, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(request))
+        Mpich.MPI_File_iwrite_at_c(file, offset, bufptr, length(buffer), Mpich.mpitype(T), ⅋(request))
     end
     export MPI_File_iwrite_at
 
@@ -403,7 +402,7 @@ module StaticMPI
     end
     @inline function MPI_File_read(file::Mpich.MPI_File, buffer::Buffer{T}, status::Buffer{Mpich.MPI_Status}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_read(file, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(status))
+        Mpich.MPI_File_read_c(file, bufptr, length(buffer), Mpich.mpitype(T), ⅋(status))
     end
     export MPI_File_read
 
@@ -414,7 +413,7 @@ module StaticMPI
     end
     @inline function MPI_File_read_all(file::Mpich.MPI_File, buffer::Buffer{T}, status::Buffer{Mpich.MPI_Status}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_read_all(file, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(status))
+        Mpich.MPI_File_read_all_c(file, bufptr, length(buffer), Mpich.mpitype(T), ⅋(status))
     end
     export MPI_File_read_all
 
@@ -425,7 +424,7 @@ module StaticMPI
     end
     @inline function MPI_File_write(file::Mpich.MPI_File, buffer::Buffer{T}, status::Buffer{Mpich.MPI_Status}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_write(file, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(status))
+        Mpich.MPI_File_write_c(file, bufptr, length(buffer), Mpich.mpitype(T), ⅋(status))
     end
     export MPI_File_write
 
@@ -436,7 +435,7 @@ module StaticMPI
     end
     @inline function MPI_File_write_all(file::Mpich.MPI_File, buffer::Buffer{T}, status::Buffer{Mpich.MPI_Status}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_write_all(file, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(status))
+        Mpich.MPI_File_write_all_c(file, bufptr, length(buffer), Mpich.mpitype(T), ⅋(status))
     end
     export MPI_File_write_all
 
@@ -448,7 +447,7 @@ module StaticMPI
     end
     @inline function MPI_File_iread(file::Mpich.MPI_File, buffer::Buffer{T}, request::Buffer{Mpich.MPI_Request}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_iread(file, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(request))
+        Mpich.MPI_File_iread_c(file, bufptr, length(buffer), Mpich.mpitype(T), ⅋(request))
     end
     export MPI_File_iwrite_at
 
@@ -459,7 +458,7 @@ module StaticMPI
     end
     @inline function MPI_File_iwrite(file::Mpich.MPI_File, buffer::Buffer{T}, request::Buffer{Mpich.MPI_Request}) where T
         bufptr = Ptr{Nothing}(⅋(buffer))
-        Mpich.MPI_File_iwrite(file, bufptr, length(buffer)%Int32, Mpich.mpitype(T), ⅋(request))
+        Mpich.MPI_File_iwrite_c(file, bufptr, length(buffer), Mpich.mpitype(T), ⅋(request))
     end
     export MPI_File_iwrite_at
 

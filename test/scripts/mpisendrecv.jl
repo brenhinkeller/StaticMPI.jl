@@ -1,9 +1,6 @@
-using StaticCompiler, StaticTools, StaticMPI, MPICH_jll
-libpath = joinpath(first(splitdir(MPICH_jll.PATH[])), "lib")
-
 # Function to compile
 function mpisendrecv(argc, argv)
-    MPI_Init(argc, argv) == MPI_SUCCESS || error(c"MPI failed to initialize\n")
+    MPI_Init(argc, argv) == MPI_SUCCESS || return 1
 
     comm = MPI_COMM_WORLD
     world_size, world_rank = MPI_Comm_size(comm), MPI_Comm_rank(comm)
@@ -34,12 +31,5 @@ function mpisendrecv(argc, argv)
         free(x)
     end
     MPI_Finalize()
+    return 0
 end
-
-# Compile it to binary executable
-compile_executable(mpisendrecv, (Int, Ptr{Ptr{UInt8}}), "./";
-    cflags=`-lmpi -L$libpath -Wl,-rpath,$libpath`
-    # -lmpi is for libmpi
-    # -L$libpath tells the compiler about the path to libmpi
-    # -Wl,-rpath,$libpath tells the linker about the path to libmpi (not needed on all systems)
-)
