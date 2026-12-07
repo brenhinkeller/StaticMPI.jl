@@ -59,8 +59,8 @@ The (more) Julian interface includes:
   describes its own part of (with or without weights): `MPI_Dist_graph_create_adjacent`, `MPI_Dist_graph_create`, `MPI_Dist_graph_neighbors_count`,
   `MPI_Dist_graph_neighbors`; `MPI_Topo_test` says which a communicator has
 * **Info:** `MPI_Info_create`, `MPI_Info_set`, `MPI_Info_get_string`, `MPI_Info_get_nkeys`, `MPI_Info_get_nthkey`, `MPI_Info_delete`, `MPI_Info_dup`, `MPI_Info_free`
-* **Point to point:** `MPI_Send`, `MPI_Ssend`, `MPI_Recv`, `MPI_Sendrecv`, `MPI_Sendrecv_replace`, `MPI_Probe`, and the non-blocking
-  `MPI_Isend`, `MPI_Issend`, `MPI_Irecv`, `MPI_Iprobe` with `MPI_Wait`, `MPI_Waitany`, `MPI_Waitsome`, `MPI_Waitall`, `MPI_Test`, `MPI_Testany`,
+* **Point to point:** `MPI_Send`, `MPI_Ssend`, `MPI_Recv`, `MPI_Sendrecv`, `MPI_Sendrecv_replace`, `MPI_Probe`, the matched `MPI_Mprobe` with `MPI_Mrecv`, and the non-blocking
+  `MPI_Isend`, `MPI_Issend`, `MPI_Irecv`, `MPI_Iprobe`, `MPI_Improbe` with `MPI_Imrecv`, `MPI_Wait`, `MPI_Waitany`, `MPI_Waitsome`, `MPI_Waitall`, `MPI_Test`, `MPI_Testany`,
   `MPI_Testsome`, `MPI_Testall`, `MPI_Request_get_status`, `MPI_Request_free`, `MPI_Cancel`
 * **Collectives:** `MPI_Barrier`, `MPI_Bcast`, `MPI_Scatter`, `MPI_Scatterv`, `MPI_Gather`, `MPI_Gatherv`, `MPI_Allgather`, `MPI_Allgatherv`,
   `MPI_Alltoall`, `MPI_Alltoallv`, `MPI_Alltoallw` (a datatype for each rank, in bytes), `MPI_Reduce`, `MPI_Allreduce`, `MPI_Reduce_scatter_block`, `MPI_Scan`, `MPI_Exscan`, and the non-blocking

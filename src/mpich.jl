@@ -548,6 +548,10 @@ export MPI_UNDEFINED, MPI_PROC_NULL, MPI_ANY_SOURCE, MPI_ROOT, MPI_ANY_TAG, MPI_
    @symbolcall MPI_Mprobe(source::Int32, tag::Int32, comm.x::UInt32, message::Ptr{MPI_Message}, status::Ptr{MPI_Status})::Int32
 @inline MPI_Mrecv(buf::Ptr{Nothing}, count::Int32, datatype::MPI_Datatype, message::Ptr{MPI_Message}, status::Ptr{MPI_Status}) =
    @symbolcall MPI_Mrecv(buf::Ptr{Nothing}, count::Int32, datatype.x::UInt32, message::Ptr{MPI_Message}, status::Ptr{MPI_Status})::Int32
+@inline MPI_Mrecv_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, message::Ptr{MPI_Message}, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_Mrecv_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, message::Ptr{MPI_Message}, status::Ptr{MPI_Status})::Int32
+@inline MPI_Imrecv_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, message::Ptr{MPI_Message}, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Imrecv_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, message::Ptr{MPI_Message}, request::Ptr{MPI_Request})::Int32
 
 # Nonblocking collectives:
 @inline MPI_Comm_idup(comm::MPI_Comm, newcomm::Ptr{MPI_Comm}, request::Ptr{MPI_Request}) = @symbolcall MPI_Comm_idup(comm.x::UInt32, newcomm::Ptr{MPI_Comm}, request::Ptr{MPI_Request})::Int32

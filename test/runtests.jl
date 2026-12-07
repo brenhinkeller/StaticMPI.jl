@@ -238,6 +238,19 @@ end
             end
         end
 
+        @testset "mpimprobe" begin
+            @test mpirun(build("mpimprobe", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "mprobe.$r.b")))
+                left = (r + 3) % 4
+                @test A[1:4] == [left + 1, left, 61, sum(100left .+ (1:left + 1))] # MPI_Mprobe, MPI_Get_count, MPI_Mrecv
+                @test A[5:6] == [3, 2] # two messages, probed in the other order
+                @test A[7:8] == [sum(10left .+ (1:2)), sum(1000left .+ (1:3))] # and each received into its own buffer
+                @test A[9] == left + 0.5 # MPI_Improbe, MPI_Imrecv
+                @test A[10:12] == [1, 0, 1] # MPI_MESSAGE_NO_PROC
+            end
+        end
+
         @testset "mpirequests" begin
             @test mpirun(build("mpirequests", dir), 4, dir)
             for r in 0:3

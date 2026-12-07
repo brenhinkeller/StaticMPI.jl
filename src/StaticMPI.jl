@@ -68,7 +68,7 @@ module StaticMPI
     const Reducing = Union{Typed, AbstractArray{<:Reducible}, Ref{<:Reducible}}
     # Defined instances of MPI types
     export MPI_COMM_WORLD, MPI_COMM_SELF, MPI_COMM_NULL, MPI_REQUEST_NULL,
-    MPI_STATUS_NULL, MPI_MESSAGE_NULL, MPI_FILE_NULL, MPI_DATATYPE_NULL,
+    MPI_STATUS_NULL, MPI_MESSAGE_NULL, MPI_MESSAGE_NO_PROC, MPI_FILE_NULL, MPI_DATATYPE_NULL,
     MPI_INFO_NULL, MPI_OP_NULL, MPI_MAX, MPI_MIN, MPI_SUM, MPI_PROD, MPI_LAND,
     MPI_BAND, MPI_LOR, MPI_BOR, MPI_LXOR, MPI_BXOR, MPI_MINLOC, MPI_MAXLOC,
     MPI_REPLACE, MPI_NO_OP
@@ -534,6 +534,49 @@ module StaticMPI
         (flag[] != 0, status[])
     end
     export MPI_Probe, MPI_Iprobe
+
+    """
+    ```julia
+    message, status = MPI_Mprobe(source::Int, tag::Int, comm::MPI_Comm)
+    flag, message, status = MPI_Improbe(source::Int, tag::Int, comm::MPI_Comm)
+    status = MPI_Mrecv(buffer::Buffer, message::MPI_Message)
+    request = MPI_Imrecv(buffer::Buffer, message::MPI_Message)
+    ```
+    A matched probe: like `MPI_Probe` and `MPI_Iprobe`, which say that there is a message, but `message` is that message
+    itself: it is taken out of the ones that can be received, and `MPI_Mrecv` (or `MPI_Imrecv`, which is finished with
+    `MPI_Wait`) receives exactly it, into a `buffer` that can be made as big as `MPI_Get_count(status, T)` says, even if
+    another message that matches came since (and in tasks that probe at the same time, as `MPI_Probe` and `MPI_Recv` can
+    get different messages). Probing for `MPI_PROC_NULL` gives `MPI_MESSAGE_NO_PROC`, which `MPI_Mrecv` receives as
+    nothing. `MPI_Improbe` does not wait: `flag` is whether there is a message.
+    """
+    @inline function MPI_Mprobe(source, tag, comm::Mpich.MPI_Comm)
+        message = Base.RefValue(MPI_MESSAGE_NULL)
+        status = Base.RefValue(MPI_STATUS_NULL)
+        Mpich.MPI_Mprobe(source % Int32, tag % Int32, comm, ⅋(message), ⅋(status))
+        (message[], status[])
+    end
+    @inline function MPI_Improbe(source, tag, comm::Mpich.MPI_Comm)
+        flag = Base.RefValue(zero(Int32))
+        message = Base.RefValue(MPI_MESSAGE_NULL)
+        status = Base.RefValue(MPI_STATUS_NULL)
+        Mpich.MPI_Improbe(source % Int32, tag % Int32, comm, ⅋(flag), ⅋(message), ⅋(status))
+        (flag[] != 0, message[], status[])
+    end
+    @inline function MPI_Mrecv(buffer::Buffer, message::Mpich.MPI_Message)
+        status = Base.RefValue(MPI_STATUS_NULL)
+        with_pointer(message) do p
+            Mpich.MPI_Mrecv_c(Ptr{Nothing}(⅋(buffer)), length(buffer), datatype(buffer), p, ⅋(status))
+        end
+        status[]
+    end
+    @inline function MPI_Imrecv(buffer::Buffer, message::Mpich.MPI_Message)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        with_pointer(message) do p
+            Mpich.MPI_Imrecv_c(Ptr{Nothing}(⅋(buffer)), length(buffer), datatype(buffer), p, ⅋(request))
+        end
+        request[]
+    end
+    export MPI_Mprobe, MPI_Improbe, MPI_Mrecv, MPI_Imrecv
 
     """
     ```julia
