@@ -222,7 +222,8 @@ const MPI_UNIVERSE_SIZE    = 0x64400009
 const MPI_LASTUSEDCODE     = 0x6440000b
 const MPI_APPNUM           = 0x6440000d
 const MPI_UNDEFINED        = (-32766)
-const MPI_GRAPH            = 1 # the topologies (`MPI_Topo_test`; `MPI_UNDEFINED` is none)
+const MPI_ORDER_FORTRAN    = 57 # the order of the array of `MPI_Type_create_subarray` (Julia's arrays are by columns)
+const MPI_GRAPH            = 1# the topologies (`MPI_Topo_test`; `MPI_UNDEFINED` is none)
 const MPI_CART             = 2
 const MPI_DIST_GRAPH       = 3
 const MPI_PROC_NULL        = (-1)
@@ -463,6 +464,9 @@ export MPI_UNDEFINED, MPI_PROC_NULL, MPI_ANY_SOURCE, MPI_ROOT, MPI_ANY_TAG, MPI_
 
 @inline MPI_Reduce_local(inbuf::Ptr{Nothing}, inoutbuf::Ptr{Nothing}, count::Int32, datatype::MPI_Datatype, op::MPI_Op) =
    @symbolcall  MPI_Reduce_local(inbuf::Ptr{Nothing}, inoutbuf::Ptr{Nothing}, count::Int32, datatype.x::UInt32, op.x::UInt32)::Int32
+@inline MPI_Op_create_c(user_fn::Ptr{Nothing}, commute::Int32, op::Ptr{MPI_Op}) =
+   @symbolcall MPI_Op_create_c(user_fn::Ptr{Nothing}, commute::Int32, op::Ptr{MPI_Op})::Int32
+@inline MPI_Op_free(op::Ptr{MPI_Op}) = @symbolcall MPI_Op_free(op::Ptr{MPI_Op})::Int32
 @inline MPI_Op_commutative(op::MPI_Op, commute::Ptr{Int32}) = @symbolcall MPI_Op_commutative(op.x::UInt32, commute::Ptr{Int32})::Int32
 @inline MPI_Reduce_scatter_block(sendbuf::Ptr{Nothing}, recvbuf::Ptr{Nothing}, recvcount::Int32, datatype::MPI_Datatype, op::MPI_Op, comm::MPI_Comm) =
    @symbolcall MPI_Reduce_scatter_block(sendbuf::Ptr{Nothing}, recvbuf::Ptr{Nothing}, recvcount::Int32, datatype.x::UInt32, op.x::UInt32, comm.x::UInt32)::Int32
@@ -1130,6 +1134,32 @@ const MPIX_GPU_SUPPORT_HIP   = 2
    recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, displs::Ptr{Int64}, recvtype::MPI_Datatype, comm::MPI_Comm) =
    @symbolcall MPI_Allgatherv_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32,
       recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, displs::Ptr{Int64}, recvtype.x::UInt32, comm.x::UInt32)::Int32
+# Persistent requests (started with `MPI_Start`, as often as needed), the point to point and the collective ones of MPI 4
+@inline MPI_Send_init_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, dest::Int32, tag::Int32, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Send_init_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, dest::Int32, tag::Int32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Ssend_init_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, dest::Int32, tag::Int32, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Ssend_init_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, dest::Int32, tag::Int32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Rsend_init_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, dest::Int32, tag::Int32, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Rsend_init_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, dest::Int32, tag::Int32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Recv_init_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, source::Int32, tag::Int32, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Recv_init_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, source::Int32, tag::Int32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Barrier_init(comm::MPI_Comm, info::MPI_Info, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Barrier_init(comm.x::UInt32, info.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Bcast_init_c(buffer::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, root::Int32, comm::MPI_Comm, info::MPI_Info, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Bcast_init_c(buffer::Ptr{Nothing}, count::Int64, datatype.x::UInt32, root::Int32, comm.x::UInt32, info.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Reduce_init_c(sendbuf::Ptr{Nothing}, recvbuf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, op::MPI_Op, root::Int32, comm::MPI_Comm, info::MPI_Info, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Reduce_init_c(sendbuf::Ptr{Nothing}, recvbuf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, op.x::UInt32, root::Int32, comm.x::UInt32, info.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Allreduce_init_c(sendbuf::Ptr{Nothing}, recvbuf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, op::MPI_Op, comm::MPI_Comm, info::MPI_Info, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Allreduce_init_c(sendbuf::Ptr{Nothing}, recvbuf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, op.x::UInt32, comm.x::UInt32, info.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Gather_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, root::Int32, comm::MPI_Comm, info::MPI_Info, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Gather_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, root::Int32, comm.x::UInt32, info.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Scatter_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, root::Int32, comm::MPI_Comm, info::MPI_Info, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Scatter_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, root::Int32, comm.x::UInt32, info.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Allgather_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, comm::MPI_Comm, info::MPI_Info, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Allgather_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, comm.x::UInt32, info.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Alltoall_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, comm::MPI_Comm, info::MPI_Info, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Alltoall_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, comm.x::UInt32, info.x::UInt32, request::Ptr{MPI_Request})::Int32
+
 @inline MPI_Alltoallv_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtype::MPI_Datatype,
    recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtype::MPI_Datatype, comm::MPI_Comm) =
    @symbolcall MPI_Alltoallv_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtype.x::UInt32,

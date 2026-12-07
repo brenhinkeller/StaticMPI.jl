@@ -69,8 +69,13 @@ The (more) Julian interface includes:
 * **One-sided:** `MPI_Win_create`, `MPI_Win_fence`, `MPI_Put`, `MPI_Get`, `MPI_Accumulate`, `MPI_Win_free`, and with locks
   `MPI_Win_lock`, `MPI_Win_unlock`, `MPI_Win_lock_all`, `MPI_Win_unlock_all`, `MPI_Win_flush`, `MPI_Win_flush_all`, `MPI_Win_sync`, and the
   atomic `MPI_Fetch_and_op`, `MPI_Compare_and_swap`, `MPI_Get_accumulate` (what they fetch is only there after the flush or unlock)
+* **Operations of your own:** `@mpi_op`, `MPI_Op_create(@mpi_function(f), commute)`, `MPI_Op_free`, `MPI_Op_commutative`, for the reductions of numbers, structs and tuples
+* **Persistent requests:** `MPI_Send_init`, `MPI_Ssend_init`, `MPI_Rsend_init`, `MPI_Recv_init`, and the MPI 4 ones of the collectives (`MPI_Barrier_init`, `MPI_Bcast_init`,
+  `MPI_Reduce_init`, `MPI_Allreduce_init`, `MPI_Gather_init`, `MPI_Scatter_init`, `MPI_Allgather_init`, `MPI_Alltoall_init`), started with `MPI_Start` or `MPI_Startall`
 * **Files:** `MPI_File_open`, `MPI_File_close`, `MPI_File_read_at`, `MPI_File_write_at`, `MPI_File_read`, `MPI_File_write`, ... (and the collective and non-blocking ones)
-* **Derived datatypes:** `MPI_Type_create` (of a struct, tuple or named tuple), `MPI_Type_vector`, `MPI_Typed`, `MPI_Type_size`, `MPI_Type_free`
+* **Derived datatypes:** `MPI_Type_create` (of a struct, tuple or named tuple), `MPI_Type_vector`, `MPI_Type_contiguous`, `MPI_Type_indexed`, `MPI_Type_indexed_block`,
+  `MPI_Type_subarray` (a piece of a matrix, with Julia's ranges), `MPI_Type_resized`, `MPI_Typed`, `MPI_Type_size`, `MPI_Type_get_extent`, `MPI_Type_free`;
+  and `MPI_File_set_view` to give a rank its part of a file
 * **Status of a receive:** `MPI_Status_source`, `MPI_Status_tag`, `MPI_Status_error`, `MPI_Get_count`, `MPI_Test_cancelled`
 
 The element types are the integers, `Bool`, `Float16` (moved as its 16 bits, and not reduced: the MPICH of some systems, x86_64 macOS, reduces it wrongly), `Float32`, `Float64`, `ComplexF32` and `ComplexF64`; for
@@ -86,7 +91,22 @@ particles = mzeros(Particle, 10)
 MPI_Send(MPI_Typed(particles, particle), dest, tag, comm)
 MPI_Type_free(particle)
 ```
-(Such a datatype can be sent, received, broadcast, gathered and scattered, but not reduced.) Counts are `MPI_Count` (`Int`, the large count functions of MPI 4).
+A piece of a matrix: `halo = MPI_Type_subarray(Float64, size(A), (1:2, 1:size(A, 2)))`, sent with `MPI_Typed(A, halo, 1)`.
+(Such a datatype can be sent, received, broadcast, gathered and scattered, and reduced with an operation of the program's own, below.) Counts are `MPI_Count` (`Int`, the large count functions of MPI 4).
+
+An operation for the reductions is a function of two elements, defined with `@mpi_op`; in an executable the compiler is told that the linker needs it:
+```julia
+@mpi_op maxabs(x::Float64, y::Float64) = abs(x) > abs(y) ? x : y   # (`x` is from the lower rank)
+function main(argc, argv)
+    ...
+    op = MPI_Op_create(@mpi_function(maxabs), true)   # true: commutative
+    MPI_Allreduce(x, y, op, MPI_COMM_WORLD)
+    MPI_Op_free(op)
+end
+compile_executable(main, (Int, Ptr{Ptr{UInt8}}), dir, "main"; also_expose = [(maxabs, MPI_USER_FUNCTION)], cflags = ...)
+```
+(`@mpi_function` is the address of the function that the linker resolves, so it works in compiled code only, and the name of the function
+should not be one that C has.)
 
 The full low-level interface is in the [Mpich](src/mpich.jl) submodule.
 

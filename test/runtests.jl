@@ -15,9 +15,11 @@ end
 
 # Compile `scripts/<name>.jl` (which defines a function `<name>(argc, argv)`) to an
 # executable in `dir`, linking against the libmpi of MPICH_jll (StaticTools and StaticCompiler only)
-function build(name, dir)
+function build(name, dir; expose = ())
     f = include(joinpath(@__DIR__, "scripts", "$name.jl")) # the last expression is the function definition
-    Base.invokelatest(compile_executable, f, (Int, Ptr{Ptr{UInt8}}), dir, name; cflags = mpiflags())
+    # (the functions that MPI calls, `@mpi_op`, which the linker is to have: `also_expose`)
+    also = [(Base.invokelatest(getglobal, Main, s), MPI_USER_FUNCTION) for s in expose]
+    Base.invokelatest(compile_executable, f, (Int, Ptr{Ptr{UInt8}}), dir, name; cflags = mpiflags(), also_expose = also)
     return joinpath(dir, name)
 end
 
@@ -171,6 +173,54 @@ end
                 r == 0 && @test A[16:19] == [100, 101, 102, 103] # MPI_Gather of structs
                 @test A[20:21] == [left, left + 0.5] # a tuple as a type
                 r == 1 && @test A[22:25] == [11, 12, 13, 14] # MPI_Type_vector: the first row of a matrix
+            end
+        end
+
+        @testset "mpidatatypes" begin
+            @test mpirun(build("mpidatatypes", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "datatypes.$r.b")))
+                left = (r + 3) % 4
+                @test A[1:6] == [100left + 10i + (j + 1) for j in 1:3 for i in 2:3] # MPI_Type_subarray: rows 2:3, columns 2:4
+                @test A[7] == 0 # (and nothing else was written)
+                @test A[8:10] == 100left .+ [1, 2, 3] # MPI_Type_contiguous
+                @test A[11:13] == 100left .+ [1, 4, 5] # MPI_Type_indexed
+                @test A[14:17] == 100left .+ [1, 2, 5, 6] # MPI_Type_indexed_block
+                @test A[18:20] == [0, 160, 48] # MPI_Type_get_extent, MPI_Type_size
+            end
+            # MPI_Type_resized and MPI_File_set_view: the numbers of the ranks, one after the other
+            @test reinterpret(Float64, read(joinpath(dir, "datatypes.b"))) == [10r + k for k in 1:3 for r in 0:3]
+        end
+
+        @testset "mpipersistent" begin
+            @test mpirun(build("mpipersistent", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "persistent.$r.b")))
+                left, right = (r + 3) % 4, (r + 1) % 4
+                @test A[1:3] == 100left .+ [1, 2, 3] # MPI_Send_init, MPI_Recv_init, MPI_Startall: started three times
+                @test A[4] == 7right # MPI_Ssend_init, MPI_Start
+                @test A[5:7] == 6 .+ 4 .* [1, 2, 3] # MPI_Allreduce_init
+                @test A[8:10] == [10, 20, 30] # MPI_Bcast_init
+                @test A[11] == 1 # MPI_Barrier_init
+                r == 0 && @test A[12:13] == [6 + 4 * 1, 6 + 4 * 2] # MPI_Gather_init: 0 + 1 + 2 + 3 and one more for each
+                r == 0 && @test A[14:15] == [60 + 4 * 1, 60 + 4 * 2] # MPI_Reduce_init
+                @test A[16] == 20 * (r + 1) # MPI_Scatter_init (the second time)
+                @test A[17] == 6 + 4 * 2 # MPI_Allgather_init
+                @test A[18:19] == [r + 1 + 2, 300 + r + 1 + 2] # MPI_Alltoall_init
+            end
+        end
+
+        @testset "mpiop" begin
+            @test mpirun(build("mpiop", dir; expose = (:maxabs, :matprod)), 4, dir)
+            mats = [[1 r; 1 0] for r in 0:3]
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "op.$r.b")))
+                @test A[1] == 1 && A[5] == 0 # MPI_Op_commutative
+                @test A[2] == -4 # MPI_Allreduce with the operation
+                r == 1 && @test A[3] == -4 # MPI_Reduce to the rank 1
+                @test A[4] == [1, -2, 3, -4][r + 1] # MPI_Scan: the largest up to the rank
+                @test A[6:9] == vec(permutedims(prod(mats))) # the product in the order of the ranks (a, b, c, d by rows)
+                @test A[10:13] == vec(permutedims(prod(mats[1:r + 1]))) # MPI_Scan of the matrices
             end
         end
 

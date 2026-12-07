@@ -62,6 +62,10 @@ module StaticMPI
     @inline StaticTools.:⅋(b::Typed) = ⅋(b.parent)
     @inline datatype(b::Typed) = b.datatype
     export MPI_Typed
+
+    # The buffers that the reductions take: those of the numbers that MPI's operations are defined for, and those that were
+    # given a datatype of their own (`MPI_Typed`), for the operations that are made for them (`MPI_Op_create`)
+    const Reducing = Union{Typed, AbstractArray{<:Reducible}, Ref{<:Reducible}}
     # Defined instances of MPI types
     export MPI_COMM_WORLD, MPI_COMM_SELF, MPI_COMM_NULL, MPI_REQUEST_NULL,
     MPI_STATUS_NULL, MPI_MESSAGE_NULL, MPI_FILE_NULL, MPI_DATATYPE_NULL,
@@ -391,25 +395,25 @@ module StaticMPI
 
     """
     ```julia
-    MPI_Reduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, root::Int, comm::MPI_Comm)
+    MPI_Reduce(sendbuf::Reducing, recvbuf::Reducing, op::MPI_Op, root::Int, comm::MPI_Comm)
     ```
     Combine the elements of `sendbuf` of the ranks of `comm`, one by one, with the operation `op`
     (`MPI_SUM`, `MPI_MAX`, ...), and put the result in `recvbuf` on the rank `root`.
 
     See also: `MPI_Allreduce`.
     """
-    @inline function MPI_Reduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, root::Int, comm::Mpich.MPI_Comm) where T<:Reducible
+    @inline function MPI_Reduce(sendbuf::Reducing, recvbuf::Reducing, op::Mpich.MPI_Op, root::Int, comm::Mpich.MPI_Comm)
         Mpich.MPI_Reduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op, root%Int32, comm)
     end
     export MPI_Reduce
 
     """
     ```julia
-    MPI_Allreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, comm::MPI_Comm)
+    MPI_Allreduce(sendbuf::Reducing, recvbuf::Reducing, op::MPI_Op, comm::MPI_Comm)
     ```
     Like `MPI_Reduce`, with the result in `recvbuf` on every rank of `comm`.
     """
-    @inline function MPI_Allreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T<:Reducible
+    @inline function MPI_Allreduce(sendbuf::Reducing, recvbuf::Reducing, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm)
         Mpich.MPI_Allreduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op, comm)
     end
     export MPI_Allreduce
@@ -604,8 +608,8 @@ module StaticMPI
     """
     ```julia
     MPI_Alltoall(sendbuf::Buffer, recvbuf::Buffer, comm::MPI_Comm)
-    MPI_Scan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, comm::MPI_Comm)
-    MPI_Exscan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, comm::MPI_Comm)
+    MPI_Scan(sendbuf::Reducing, recvbuf::Reducing, op::MPI_Op, comm::MPI_Comm)
+    MPI_Exscan(sendbuf::Reducing, recvbuf::Reducing, op::MPI_Op, comm::MPI_Comm)
     ```
     `MPI_Alltoall`: every rank sends the piece number `i` (of `length(sendbuf) ÷ comm_size` elements) of `sendbuf` to
     the rank `i - 1`, and receives into the pieces of `recvbuf` in the order of the ranks. `MPI_Scan`: the reduction
@@ -617,10 +621,10 @@ module StaticMPI
         Mpich.MPI_Alltoall_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf) ÷ n, datatype(sendbuf),
                              Ptr{Nothing}(⅋(recvbuf)), length(recvbuf) ÷ n, datatype(recvbuf), comm)
     end
-    @inline function MPI_Scan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T<:Reducible
+    @inline function MPI_Scan(sendbuf::Reducing, recvbuf::Reducing, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm)
         Mpich.MPI_Scan_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op, comm)
     end
-    @inline function MPI_Exscan(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T<:Reducible
+    @inline function MPI_Exscan(sendbuf::Reducing, recvbuf::Reducing, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm)
         Mpich.MPI_Exscan_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op, comm)
     end
     export MPI_Alltoall, MPI_Scan, MPI_Exscan
@@ -629,8 +633,8 @@ module StaticMPI
     ```julia
     request = MPI_Ibcast(buffer::Buffer, root::Int, comm::MPI_Comm)
     request = MPI_Igather(sendbuf::Buffer, recvbuf::Buffer, root::Int, comm::MPI_Comm)
-    request = MPI_Ireduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, root::Int, comm::MPI_Comm)
-    request = MPI_Iallreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, comm::MPI_Comm)
+    request = MPI_Ireduce(sendbuf::Reducing, recvbuf::Reducing, op::MPI_Op, root::Int, comm::MPI_Comm)
+    request = MPI_Iallreduce(sendbuf::Reducing, recvbuf::Reducing, op::MPI_Op, comm::MPI_Comm)
     ```
     The non-blocking versions of `MPI_Bcast`, `MPI_Gather`, `MPI_Reduce` and `MPI_Allreduce`: they return a
     request at once, and the buffers are not to be used until it is finished (`MPI_Wait`, `MPI_Test`). Each also
@@ -659,8 +663,8 @@ module StaticMPI
         MPI_Ireduce(sendbuf, recvbuf, op, root, comm, request)
         request[]
     end
-    @inline function MPI_Ireduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, root::Int, comm::Mpich.MPI_Comm,
-                                 request::Buffer{Mpich.MPI_Request}) where T<:Reducible
+    @inline function MPI_Ireduce(sendbuf::Reducing, recvbuf::Reducing, op::Mpich.MPI_Op, root::Int, comm::Mpich.MPI_Comm,
+                                 request::Buffer{Mpich.MPI_Request})
         Mpich.MPI_Ireduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op,
                             root % Int32, comm, ⅋(request))
     end
@@ -669,8 +673,8 @@ module StaticMPI
         MPI_Iallreduce(sendbuf, recvbuf, op, comm, request)
         request[]
     end
-    @inline function MPI_Iallreduce(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm,
-                                    request::Buffer{Mpich.MPI_Request}) where T<:Reducible
+    @inline function MPI_Iallreduce(sendbuf::Reducing, recvbuf::Reducing, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm,
+                                    request::Buffer{Mpich.MPI_Request})
         Mpich.MPI_Iallreduce_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op,
                                comm, ⅋(request))
     end
@@ -752,7 +756,7 @@ module StaticMPI
     ```julia
     MPI_Allgatherv(sendbuf::Buffer, recvbuf::Buffer, recvcounts::Buffer{Int}, displs::Buffer{Int}, comm::MPI_Comm)
     MPI_Alltoallv(sendbuf::Buffer, sendcounts::Buffer{Int}, sdispls::Buffer{Int}, recvbuf::Buffer, recvcounts::Buffer{Int}, rdispls::Buffer{Int}, comm::MPI_Comm)
-    MPI_Reduce_scatter_block(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::MPI_Op, comm::MPI_Comm)
+    MPI_Reduce_scatter_block(sendbuf::Reducing, recvbuf::Reducing, op::MPI_Op, comm::MPI_Comm)
     ```
     `MPI_Allgatherv`: `MPI_Gatherv` with the result on every rank. `MPI_Alltoallv`: `MPI_Alltoall` with a different
     number of elements for each rank (`sendcounts[i]` elements of `sendbuf` from `sdispls[i]` go to the rank `i - 1`,
@@ -770,7 +774,7 @@ module StaticMPI
         Mpich.MPI_Alltoallv_c(Ptr{Nothing}(⅋(sendbuf)), ⅋(sendcounts), ⅋(sdispls), datatype(sendbuf),
                               Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(rdispls), datatype(recvbuf), comm)
     end
-    @inline function MPI_Reduce_scatter_block(sendbuf::Buffer{T}, recvbuf::Buffer{T}, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm) where T<:Reducible
+    @inline function MPI_Reduce_scatter_block(sendbuf::Reducing, recvbuf::Reducing, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm)
         Mpich.MPI_Reduce_scatter_block_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(recvbuf), datatype(sendbuf), op, comm)
     end
     export MPI_Allgatherv, MPI_Alltoallv, MPI_Reduce_scatter_block
@@ -808,7 +812,7 @@ module StaticMPI
         Mpich.MPI_Get_c(Ptr{Nothing}(⅋(origin)), length(origin), datatype(origin), target_rank % Int32,
                         Mpich.MPI_Aint(target_disp), length(origin), datatype(origin), win)
     end
-    @inline function MPI_Accumulate(origin::Buffer{T}, target_rank, target_disp, op::Mpich.MPI_Op, win::Mpich.MPI_Win) where T<:Reducible
+    @inline function MPI_Accumulate(origin::Reducing, target_rank, target_disp, op::Mpich.MPI_Op, win::Mpich.MPI_Win)
         Mpich.MPI_Accumulate_c(Ptr{Nothing}(⅋(origin)), length(origin), datatype(origin), target_rank % Int32,
                                Mpich.MPI_Aint(target_disp), length(origin), datatype(origin), op, win)
     end
@@ -893,6 +897,190 @@ module StaticMPI
     end
     @inline MPI_Request_free(request::Mpich.MPI_Request) = with_pointer(Mpich.MPI_Request_free, request)
     export MPI_Testany, MPI_Waitsome, MPI_Testsome, MPI_Request_get_status, MPI_Request_free
+
+    # Persistent requests: an operation that is set up once, with its buffers, and started as many times as needed
+    """
+    ```julia
+    request = MPI_Send_init(buffer, dest, tag, comm)    # also MPI_Ssend_init, MPI_Rsend_init
+    request = MPI_Recv_init(buffer, source, tag, comm)
+    request = MPI_Barrier_init(comm)
+    request = MPI_Bcast_init(buffer, root, comm)
+    request = MPI_Reduce_init(sendbuf, recvbuf, op, root, comm)
+    request = MPI_Allreduce_init(sendbuf, recvbuf, op, comm)
+    request = MPI_Gather_init(sendbuf, recvbuf, root, comm)    # also MPI_Scatter_init
+    request = MPI_Allgather_init(sendbuf, recvbuf, comm)       # also MPI_Alltoall_init
+    MPI_Start(request)
+    MPI_Startall(requests::Buffer{MPI_Request})
+    ```
+    The operations of `MPI_Send`, `MPI_Recv` and the collectives (`MPI_Barrier`, `MPI_Bcast`, ...), made as a persistent
+    request that does nothing yet: `MPI_Start` starts it, as `MPI_Isend` and the others do, and `MPI_Wait` or `MPI_Test`
+    finishes it, after which it can be started again with the same buffers (whose contents can have changed: they are
+    read when it is started). `MPI_Startall` starts those of a buffer of requests. Free one that is no longer needed
+    with `MPI_Request_free`, and the buffers have to stay as long as it does. Each takes the request to fill in as a last
+    argument (a `Buffer{MPI_Request}`); the collectives take an `MPI_Info` before it, `MPI_INFO_NULL` for none.
+    """
+    @inline MPI_Start(request::Mpich.MPI_Request) = with_pointer(Mpich.MPI_Start, request)
+    @inline MPI_Start(request::Buffer{Mpich.MPI_Request}) = Mpich.MPI_Start(⅋(request))
+    @inline MPI_Startall(requests::Buffer{Mpich.MPI_Request}) = Mpich.MPI_Startall(length(requests) % Int32, ⅋(requests))
+
+    @inline function MPI_Send_init(buffer, dest, tag, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Send_init(buffer, dest, tag, comm, request)
+        request[]
+    end
+    @inline MPI_Send_init(buffer::Buffer, dest, tag, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Send_init_c(Ptr{Nothing}(⅋(buffer)), length(buffer), datatype(buffer), dest % Int32, tag % Int32, comm, ⅋(request))
+    @inline function MPI_Ssend_init(buffer, dest, tag, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Ssend_init(buffer, dest, tag, comm, request)
+        request[]
+    end
+    @inline MPI_Ssend_init(buffer::Buffer, dest, tag, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Ssend_init_c(Ptr{Nothing}(⅋(buffer)), length(buffer), datatype(buffer), dest % Int32, tag % Int32, comm, ⅋(request))
+    @inline function MPI_Rsend_init(buffer, dest, tag, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Rsend_init(buffer, dest, tag, comm, request)
+        request[]
+    end
+    @inline MPI_Rsend_init(buffer::Buffer, dest, tag, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Rsend_init_c(Ptr{Nothing}(⅋(buffer)), length(buffer), datatype(buffer), dest % Int32, tag % Int32, comm, ⅋(request))
+    @inline function MPI_Recv_init(buffer, source, tag, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Recv_init(buffer, source, tag, comm, request)
+        request[]
+    end
+    @inline MPI_Recv_init(buffer::Buffer, source, tag, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Recv_init_c(Ptr{Nothing}(⅋(buffer)), length(buffer), datatype(buffer), source % Int32, tag % Int32, comm, ⅋(request))
+
+    @inline function MPI_Barrier_init(comm::Mpich.MPI_Comm, info::Mpich.MPI_Info = MPI_INFO_NULL)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        Mpich.MPI_Barrier_init(comm, info, ⅋(request))
+        request[]
+    end
+    @inline function MPI_Bcast_init(buffer, root, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info = MPI_INFO_NULL)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Bcast_init(buffer, root, comm, info, request)
+        request[]
+    end
+    @inline MPI_Bcast_init(buffer::Buffer, root, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info, request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Bcast_init_c(Ptr{Nothing}(⅋(buffer)), length(buffer), datatype(buffer), root % Int32, comm, info, ⅋(request))
+    @inline function MPI_Reduce_init(sendbuf, recvbuf, op, root, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info = MPI_INFO_NULL)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Reduce_init(sendbuf, recvbuf, op, root, comm, info, request)
+        request[]
+    end
+    @inline MPI_Reduce_init(sendbuf::Reducing, recvbuf::Reducing, op::Mpich.MPI_Op, root, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info,
+                            request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Reduce_init_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op,
+                                root % Int32, comm, info, ⅋(request))
+    @inline function MPI_Allreduce_init(sendbuf, recvbuf, op, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info = MPI_INFO_NULL)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Allreduce_init(sendbuf, recvbuf, op, comm, info, request)
+        request[]
+    end
+    @inline MPI_Allreduce_init(sendbuf::Reducing, recvbuf::Reducing, op::Mpich.MPI_Op, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info,
+                               request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Allreduce_init_c(Ptr{Nothing}(⅋(sendbuf)), Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(sendbuf), op,
+                                   comm, info, ⅋(request))
+    @inline function MPI_Gather_init(sendbuf, recvbuf, root, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info = MPI_INFO_NULL)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Gather_init(sendbuf, recvbuf, root, comm, info, request)
+        request[]
+    end
+    @inline MPI_Gather_init(sendbuf::Buffer, recvbuf::Buffer, root, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info, request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Gather_init_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf), datatype(sendbuf),
+                                Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(recvbuf), root % Int32, comm, info, ⅋(request))
+    @inline function MPI_Scatter_init(sendbuf, recvbuf, root, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info = MPI_INFO_NULL)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Scatter_init(sendbuf, recvbuf, root, comm, info, request)
+        request[]
+    end
+    @inline MPI_Scatter_init(sendbuf::Buffer, recvbuf::Buffer, root, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info, request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Scatter_init_c(Ptr{Nothing}(⅋(sendbuf)), length(recvbuf), datatype(sendbuf),
+                                 Ptr{Nothing}(⅋(recvbuf)), length(recvbuf), datatype(recvbuf), root % Int32, comm, info, ⅋(request))
+    @inline function MPI_Allgather_init(sendbuf, recvbuf, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info = MPI_INFO_NULL)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Allgather_init(sendbuf, recvbuf, comm, info, request)
+        request[]
+    end
+    @inline MPI_Allgather_init(sendbuf::Buffer, recvbuf::Buffer, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info, request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Allgather_init_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf), datatype(sendbuf),
+                                   Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(recvbuf), comm, info, ⅋(request))
+    @inline function MPI_Alltoall_init(sendbuf, recvbuf, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info = MPI_INFO_NULL)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Alltoall_init(sendbuf, recvbuf, comm, info, request)
+        request[]
+    end
+    @inline function MPI_Alltoall_init(sendbuf::Buffer, recvbuf::Buffer, comm::Mpich.MPI_Comm, info::Mpich.MPI_Info, request::Buffer{Mpich.MPI_Request})
+        n = MPI_Comm_size(comm)
+        Mpich.MPI_Alltoall_init_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf) ÷ n, datatype(sendbuf),
+                                  Ptr{Nothing}(⅋(recvbuf)), length(recvbuf) ÷ n, datatype(recvbuf), comm, info, ⅋(request))
+    end
+    export MPI_Start, MPI_Startall, MPI_Send_init, MPI_Ssend_init, MPI_Rsend_init, MPI_Recv_init
+    export MPI_Barrier_init, MPI_Bcast_init, MPI_Reduce_init, MPI_Allreduce_init, MPI_Gather_init, MPI_Scatter_init,
+           MPI_Allgather_init, MPI_Alltoall_init
+
+    # Operations of the program's own, for the reductions
+    # (the type of the function that MPI calls: the numbers of the other rank and of this one, how many, and their datatype)
+    const MPI_USER_FUNCTION = Tuple{Ptr{Cvoid},Ptr{Cvoid},Ptr{Int64},Ptr{UInt32}}
+    @inline function apply_op!(f::F, ::Type{T}, invec::Ptr{Cvoid}, inoutvec::Ptr{Cvoid}, len::Ptr{Int64}) where {F,T}
+        a, b = Ptr{T}(invec), Ptr{T}(inoutvec)
+        for i in 1:unsafe_load(len)
+            unsafe_store!(b, f(unsafe_load(a, i), unsafe_load(b, i)), i)
+        end
+        return nothing
+    end
+
+    """
+    ```julia
+    @mpi_op f(x::T, y::T) = ...
+    op = MPI_Op_create(@mpi_function(f), commute::Bool)
+    MPI_Op_free(op)
+    MPI_Op_commutative(op)
+    ```
+    An operation for the reductions (`MPI_Reduce`, `MPI_Allreduce`, `MPI_Scan`, ...) that the program makes: `@mpi_op`
+    defines the function `f` of two elements of the type `T` (a number, or a struct or tuple that has a datatype, and then
+    the buffers are given with `MPI_Typed`), and also what MPI calls (the method of `f` for `MPI_USER_FUNCTION`) which
+    applies it to each pair of elements: `y = f(x, y)`, with `x` from the lower rank of the two, so that `f` need only be
+    associative, and `commute` says whether it also is commutative (when it is not, MPI keeps the order of the ranks).
+    `@mpi_function(f)` is the address of that function, for `MPI_Op_create`.
+
+    In an executable, the function has to be one that the compiler is told about, so that the linker has it
+    (`compile_executable(main, types, path, name; also_expose = [(f, MPI_USER_FUNCTION)])`); it is a symbol, so its name
+    should not be one of a function of C. `@mpi_function` is only for compiled code (in a session it is not an address).
+    """
+    macro mpi_op(def)
+        call = def.args[1]
+        call isa Expr && call.head === :call || error("`@mpi_op` is for a function definition `f(x::T, y::T) = ...`")
+        name, first = call.args[1], call.args[2]
+        first isa Expr && first.head === :(::) || error("`@mpi_op` needs the type of the first argument: `f(x::T, y::T)`")
+        T = first.args[2]
+        entry = :($name(invec::Ptr{Cvoid}, inoutvec::Ptr{Cvoid}, len::Ptr{Int64}, datatype::Ptr{UInt32})::Cvoid =
+                  $(GlobalRef(@__MODULE__, :apply_op!))($name, $T, invec, inoutvec, len))
+        return esc(Expr(:block, def, entry))
+    end
+    macro mpi_function(name)
+        symbol = string(name isa Expr && name.head === :. ? name.args[end].value : name)
+        # (the LLVM of Julia 1.11 has typed pointers, and that of 1.12 and later has `ptr`)
+        ir = if Base.libllvm_version >= v"17"
+            "declare void @$symbol(ptr, ptr, ptr, ptr)\ndefine ptr @addr_$symbol() {\n  ret ptr @$symbol\n}"
+        else
+            "declare void @$symbol(i8*, i8*, i8*, i8*)\ndefine i8* @addr_$symbol() {\n  ret i8* bitcast (void (i8*, i8*, i8*, i8*)* @$symbol to i8*)\n}"
+        end
+        return :(Base.llvmcall(($ir, $("addr_" * symbol)), Ptr{Cvoid}, Tuple{}))
+    end
+    @inline function MPI_Op_create(fn::Ptr{Cvoid}, commute::Bool)
+        op = Base.RefValue(MPI_OP_NULL)
+        Mpich.MPI_Op_create_c(fn, commute % Int32, ⅋(op))
+        op[]
+    end
+    @inline MPI_Op_free(op::Mpich.MPI_Op) = with_pointer(Mpich.MPI_Op_free, op)
+    @inline function MPI_Op_commutative(op::Mpich.MPI_Op)
+        commute = Base.RefValue(zero(Int32))
+        Mpich.MPI_Op_commutative(op, ⅋(commute))
+        commute[] != 0
+    end
+    export @mpi_op, @mpi_function, MPI_USER_FUNCTION, MPI_Op_create, MPI_Op_free, MPI_Op_commutative
 
     # Groups of ranks, and communicators made of them
     """
@@ -1306,9 +1494,9 @@ module StaticMPI
     MPI_Win_flush(target_rank::Int, win::MPI_Win)
     MPI_Win_flush_all(win::MPI_Win)
     MPI_Win_sync(win::MPI_Win)
-    MPI_Fetch_and_op(origin::Buffer{T}, result::Buffer{T}, op::MPI_Op, target_rank::Int, target_disp::Int, win::MPI_Win)
+    MPI_Fetch_and_op(origin::Reducing, result::Reducing, op::MPI_Op, target_rank::Int, target_disp::Int, win::MPI_Win)
     MPI_Compare_and_swap(origin::Buffer{T}, compare::Buffer{T}, result::Buffer{T}, target_rank::Int, target_disp::Int, win::MPI_Win)
-    MPI_Get_accumulate(origin::Buffer{T}, result::Buffer{T}, op::MPI_Op, target_rank::Int, target_disp::Int, win::MPI_Win)
+    MPI_Get_accumulate(origin::Reducing, result::Reducing, op::MPI_Op, target_rank::Int, target_disp::Int, win::MPI_Win)
     ```
     One-sided communication (see `MPI_Put`) of a rank that does not wait for the others to fence: it locks the window
     of the rank `target_rank` (with `MPI_LOCK_EXCLUSIVE`, or `MPI_LOCK_SHARED` where others may too; `MPI_Win_lock_all`
@@ -1328,7 +1516,7 @@ module StaticMPI
     @inline MPI_Win_flush(target_rank::Integer, win::Mpich.MPI_Win) = Mpich.MPI_Win_flush(target_rank % Int32, win)
     @inline MPI_Win_flush_all(win::Mpich.MPI_Win) = Mpich.MPI_Win_flush_all(win)
     @inline MPI_Win_sync(win::Mpich.MPI_Win) = Mpich.MPI_Win_sync(win)
-    @inline function MPI_Fetch_and_op(origin::Buffer{T}, result::Buffer{T}, op::Mpich.MPI_Op, target_rank, target_disp, win::Mpich.MPI_Win) where T<:Reducible
+    @inline function MPI_Fetch_and_op(origin::Reducing, result::Reducing, op::Mpich.MPI_Op, target_rank, target_disp, win::Mpich.MPI_Win)
         Mpich.MPI_Fetch_and_op(Ptr{Nothing}(⅋(origin)), Ptr{Nothing}(⅋(result)), datatype(origin), target_rank % Int32,
                                Mpich.MPI_Aint(target_disp), op, win)
     end
@@ -1337,7 +1525,7 @@ module StaticMPI
         Mpich.MPI_Compare_and_swap(Ptr{Nothing}(⅋(origin)), Ptr{Nothing}(⅋(compare)), Ptr{Nothing}(⅋(result)), datatype(origin),
                                    target_rank % Int32, Mpich.MPI_Aint(target_disp), win)
     end
-    @inline function MPI_Get_accumulate(origin::Buffer{T}, result::Buffer{T}, op::Mpich.MPI_Op, target_rank, target_disp, win::Mpich.MPI_Win) where T<:Reducible
+    @inline function MPI_Get_accumulate(origin::Reducing, result::Reducing, op::Mpich.MPI_Op, target_rank, target_disp, win::Mpich.MPI_Win)
         Mpich.MPI_Get_accumulate(Ptr{Nothing}(⅋(origin)), length(origin) % Int32, datatype(origin), Ptr{Nothing}(⅋(result)),
                                  length(result) % Int32, datatype(result), target_rank % Int32, Mpich.MPI_Aint(target_disp),
                                  length(origin) % Int32, datatype(origin), op, win)
@@ -1362,7 +1550,7 @@ module StaticMPI
     that one. `MPI_Type_vector`: `count` blocks of `blocklength` elements of `T`, that start `stride` elements from
     one another (the row of a matrix that is stored by columns, for example). Use a datatype for a buffer with
     `MPI_Typed`, and free it with `MPI_Type_free` when it is no longer needed. A datatype can be sent, received and
-    broadcast, gathered and scattered, but not reduced (`MPI_Reduce` has no operation for it).
+    broadcast, gathered and scattered, and reduced with an operation made for it (`@mpi_op`).
     """
     @generated function MPI_Type_create(::Type{T}) where T
         hasmethod(Mpich.mpitype, Tuple{Type{T}}) && return :(Mpich.mpitype(T))
@@ -1430,7 +1618,79 @@ module StaticMPI
         end
         count[]
     end
-    export MPI_Type_create, MPI_Type_vector, MPI_Type_free, MPI_Type_size
+    @inline function MPI_Type_get_extent(datatype::Mpich.MPI_Datatype)
+        lb = Base.RefValue(Mpich.MPI_Aint(0))
+        extent = Base.RefValue(Mpich.MPI_Aint(0))
+        Mpich.MPI_Type_get_extent(datatype, ⅋(lb), ⅋(extent))
+        (lb[].x % Int, extent[].x % Int)
+    end
+
+    # The datatypes that are made from one of elements of a type `T` have the same pattern: make the datatype of the
+    # element, make the new one from it, free the element's if it was made here (MPI keeps what it needs of it), commit
+    @inline function committed(make, ::Type{T}) where T
+        element = MPI_Type_create(T)
+        new = Base.RefValue(MPI_DATATYPE_NULL)
+        make(element, ⅋(new))
+        free_derived(T, element)
+        Mpich.MPI_Type_commit(⅋(new))
+        new[]
+    end
+
+    """
+    ```julia
+    dt = MPI_Type_contiguous(T::Type, count)
+    dt = MPI_Type_indexed(T::Type, blocklengths::Buffer{Int32}, displacements::Buffer{Int32})
+    dt = MPI_Type_indexed_block(T::Type, blocklength, displacements::Buffer{Int32})
+    dt = MPI_Type_subarray(T::Type, sizes::NTuple{N}, ranges::NTuple{N,UnitRange})
+    dt = MPI_Type_resized(dt, lb, extent)
+    (lb, extent) = MPI_Type_get_extent(dt)
+    ```
+    More datatypes, of elements of the type `T` (anything that `MPI_Type_create` takes), to use with `MPI_Typed` and
+    free with `MPI_Type_free`. `MPI_Type_contiguous`: `count` elements in a row. `MPI_Type_indexed`: blocks of
+    `blocklengths[i]` elements, that start `displacements[i]` elements (counting from 0) from the start of the buffer.
+    `MPI_Type_indexed_block`: the same, with blocks of one `blocklength`. `MPI_Type_subarray`: the part `ranges` (in
+    Julia's 1-based indices) of an array of `T` that has the size `sizes`, stored by columns as Julia's arrays are, for
+    the halo of a block or a piece of a matrix (send it as `MPI_Typed(A, dt, 1)`: it is the part of the whole array).
+    `MPI_Type_resized`: the same elements with the lower bound and the extent (the distance, in bytes, from one to the
+    next in an array) that are given, to interleave them. `MPI_Type_get_extent` gives the lower bound and the extent.
+    """
+    @inline MPI_Type_contiguous(::Type{T}, count) where T =
+        committed(T) do element, new
+            Mpich.MPI_Type_contiguous(count % Int32, element, new)
+        end
+    @inline MPI_Type_indexed(::Type{T}, blocklengths::Buffer{Int32}, displacements::Buffer{Int32}) where T =
+        committed(T) do element, new
+            Mpich.MPI_Type_indexed(length(blocklengths) % Int32, ⅋(blocklengths), ⅋(displacements), element, new)
+        end
+    @inline MPI_Type_indexed_block(::Type{T}, blocklength, displacements::Buffer{Int32}) where T =
+        committed(T) do element, new
+            Mpich.MPI_Type_create_indexed_block(length(displacements) % Int32, blocklength % Int32, ⅋(displacements), element, new)
+        end
+    @inline function MPI_Type_subarray(::Type{T}, sizes::NTuple{N,Integer}, ranges::NTuple{N,AbstractUnitRange{<:Integer}}) where {T,N}
+        # (the sizes, the sizes of the part and where it starts, one after the other: read through a pointer, they are in memory)
+        dims = mzeros(Int32, 3N)
+        for (i, size) in enumerate(sizes)
+            dims[i] = size % Int32
+        end
+        for (i, range) in enumerate(ranges)
+            dims[N + i] = length(range) % Int32
+            dims[2N + i] = (first(range) - 1) % Int32
+        end
+        base = Ptr{Int32}(⅋(dims))
+        subarray = committed(T) do element, new
+            Mpich.MPI_Type_create_subarray(N % Int32, base, base + 4N, base + 8N, Int32(Mpich.MPI_ORDER_FORTRAN), element, new)
+        end
+        free(dims)
+        subarray
+    end
+    @inline function MPI_Type_resized(datatype::Mpich.MPI_Datatype, lb, extent)
+        new = Base.RefValue(MPI_DATATYPE_NULL)
+        Mpich.MPI_Type_create_resized(datatype, Mpich.MPI_Aint(lb), Mpich.MPI_Aint(extent), ⅋(new))
+        Mpich.MPI_Type_commit(⅋(new))
+        new[]
+    end
+    export MPI_Type_create, MPI_Type_vector, MPI_Type_free, MPI_Type_size, MPI_Type_get_extent
+    export MPI_Type_contiguous, MPI_Type_indexed, MPI_Type_indexed_block, MPI_Type_subarray, MPI_Type_resized
 
 
     # File IO
@@ -1447,6 +1707,14 @@ module StaticMPI
     @inline MPI_File_close(file::Mpich.MPI_File) = with_pointer(Mpich.MPI_File_close, file)
     @inline MPI_File_close(file::Buffer{Mpich.MPI_File}) = Mpich.MPI_File_close(⅋(file))
     export MPI_File_close
+
+    # What a rank sees of the file: the datatype `filetype` (of elements of `T`, from the byte `disp`) is repeated along it,
+    # and the reads and writes with the file pointer go to its parts (the data representation is "native": as in memory)
+    @inline function MPI_File_set_view(file::Mpich.MPI_File, disp::Integer, ::Type{T}, filetype::Mpich.MPI_Datatype, info::Mpich.MPI_Info = MPI_INFO_NULL) where T
+        datarep = c"native"
+        GC.@preserve datarep Mpich.MPI_File_set_view(file, Mpich.MPI_Offset(disp), MPI_Type_create(T), filetype, ⅋(datarep), info)
+    end
+    export MPI_File_set_view
 
     # Blocking read and write at
     @inline function MPI_File_read_at(file, offset, buffer)
