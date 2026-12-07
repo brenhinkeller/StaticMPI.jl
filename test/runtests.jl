@@ -224,6 +224,20 @@ end
             end
         end
 
+        @testset "mpialltoallw" begin
+            @test mpirun(build("mpialltoallw", dir), 4, dir)
+            G = [10i + j for i in 1:8, j in 1:8]
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "alltoallw.$r.b")))
+                expected = vec(permutedims(G)[2r + 1:2r + 2, :]) # the rows of the transpose that the rank has (column by column)
+                @test A[1:16] == expected # MPI_Alltoallw: the transpose
+                @test A[17:32] == expected # MPI_Ialltoallw
+                left, right = (r + 3) % 4, (r + 1) % 4
+                @test A[33:34] == [left + 0.75, right + 0.25] # MPI_Neighbor_alltoallw
+                @test A[35:36] == [left + 0.75, right + 0.25] # MPI_Ineighbor_alltoallw
+            end
+        end
+
         @testset "mpirequests" begin
             @test mpirun(build("mpirequests", dir), 4, dir)
             for r in 0:3

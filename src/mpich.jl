@@ -1160,6 +1160,15 @@ const MPIX_GPU_SUPPORT_HIP   = 2
 @inline MPI_Alltoall_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, comm::MPI_Comm, info::MPI_Info, request::Ptr{MPI_Request}) =
    @symbolcall MPI_Alltoall_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, comm.x::UInt32, info.x::UInt32, request::Ptr{MPI_Request})::Int32
 
+# The all-to-all of a datatype for each rank (the displacements are in bytes)
+@inline MPI_Alltoallw_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtypes::Ptr{MPI_Datatype}, recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtypes::Ptr{MPI_Datatype}, comm::MPI_Comm) =
+   @symbolcall MPI_Alltoallw_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtypes::Ptr{MPI_Datatype}, recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtypes::Ptr{MPI_Datatype}, comm.x::UInt32)::Int32
+@inline MPI_Ialltoallw_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtypes::Ptr{MPI_Datatype}, recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtypes::Ptr{MPI_Datatype}, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Ialltoallw_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtypes::Ptr{MPI_Datatype}, recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtypes::Ptr{MPI_Datatype}, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Neighbor_alltoallw_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtypes::Ptr{MPI_Datatype}, recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtypes::Ptr{MPI_Datatype}, comm::MPI_Comm) =
+   @symbolcall MPI_Neighbor_alltoallw_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtypes::Ptr{MPI_Datatype}, recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtypes::Ptr{MPI_Datatype}, comm.x::UInt32)::Int32
+@inline MPI_Ineighbor_alltoallw_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtypes::Ptr{MPI_Datatype}, recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtypes::Ptr{MPI_Datatype}, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Ineighbor_alltoallw_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtypes::Ptr{MPI_Datatype}, recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtypes::Ptr{MPI_Datatype}, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
 @inline MPI_Alltoallv_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtype::MPI_Datatype,
    recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtype::MPI_Datatype, comm::MPI_Comm) =
    @symbolcall MPI_Alltoallv_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtype.x::UInt32,

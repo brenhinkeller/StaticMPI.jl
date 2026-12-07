@@ -1430,6 +1430,55 @@ module StaticMPI
     export MPI_Neighbor_degrees, MPI_Neighbor_allgather, MPI_Neighbor_allgatherv, MPI_Neighbor_alltoall, MPI_Neighbor_alltoallv
     export MPI_Ineighbor_allgather, MPI_Ineighbor_allgatherv, MPI_Ineighbor_alltoall, MPI_Ineighbor_alltoallv
 
+    """
+    ```julia
+    MPI_Alltoallw(sendbuf, sendcounts, sdispls, sendtypes, recvbuf, recvcounts, rdispls, recvtypes, comm)
+    request = MPI_Ialltoallw(sendbuf, sendcounts, sdispls, sendtypes, recvbuf, recvcounts, rdispls, recvtypes, comm)
+    MPI_Neighbor_alltoallw(...), request = MPI_Ineighbor_alltoallw(...)    # the same, with the neighbors of the topology
+    ```
+    `MPI_Alltoallv` with a datatype of its own for each rank: the rank `i` of `comm` gets `sendcounts[i]` elements of the
+    datatype `sendtypes[i]` that start `sdispls[i]` **bytes** from the start of `sendbuf`, and puts those that it gets from the
+    rank `i` as `recvcounts[i]` elements of `recvtypes[i]` that start `rdispls[i]` bytes from the start of `recvbuf`. The
+    counts and displacements are `Buffer{Int64}`, the datatypes `Buffer{MPI_Datatype}`; the datatypes can be pieces of an
+    array (`MPI_Type_subarray`), to exchange them without packing: the transpose of an array that is spread over the ranks,
+    for example. The datatype of the receiving rank has to hold as much as the one of the sending rank.
+    """
+    @inline function MPI_Alltoallw(sendbuf::Buffer, sendcounts::Buffer{Int64}, sdispls::Buffer{Int64}, sendtypes::Buffer{Mpich.MPI_Datatype},
+                                   recvbuf::Buffer, recvcounts::Buffer{Int64}, rdispls::Buffer{Int64}, recvtypes::Buffer{Mpich.MPI_Datatype},
+                                   comm::Mpich.MPI_Comm)
+        Mpich.MPI_Alltoallw_c(Ptr{Nothing}(⅋(sendbuf)), ⅋(sendcounts), ⅋(sdispls), ⅋(sendtypes),
+                              Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(rdispls), ⅋(recvtypes), comm)
+    end
+    @inline function MPI_Neighbor_alltoallw(sendbuf::Buffer, sendcounts::Buffer{Int64}, sdispls::Buffer{Int64}, sendtypes::Buffer{Mpich.MPI_Datatype},
+                                            recvbuf::Buffer, recvcounts::Buffer{Int64}, rdispls::Buffer{Int64}, recvtypes::Buffer{Mpich.MPI_Datatype},
+                                            comm::Mpich.MPI_Comm)
+        Mpich.MPI_Neighbor_alltoallw_c(Ptr{Nothing}(⅋(sendbuf)), ⅋(sendcounts), ⅋(sdispls), ⅋(sendtypes),
+                                       Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(rdispls), ⅋(recvtypes), comm)
+    end
+    @inline function MPI_Ialltoallw(sendbuf, sendcounts, sdispls, sendtypes, recvbuf, recvcounts, rdispls, recvtypes, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Ialltoallw(sendbuf, sendcounts, sdispls, sendtypes, recvbuf, recvcounts, rdispls, recvtypes, comm, request)
+        request[]
+    end
+    @inline function MPI_Ialltoallw(sendbuf::Buffer, sendcounts::Buffer{Int64}, sdispls::Buffer{Int64}, sendtypes::Buffer{Mpich.MPI_Datatype},
+                                    recvbuf::Buffer, recvcounts::Buffer{Int64}, rdispls::Buffer{Int64}, recvtypes::Buffer{Mpich.MPI_Datatype},
+                                    comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request})
+        Mpich.MPI_Ialltoallw_c(Ptr{Nothing}(⅋(sendbuf)), ⅋(sendcounts), ⅋(sdispls), ⅋(sendtypes),
+                               Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(rdispls), ⅋(recvtypes), comm, ⅋(request))
+    end
+    @inline function MPI_Ineighbor_alltoallw(sendbuf, sendcounts, sdispls, sendtypes, recvbuf, recvcounts, rdispls, recvtypes, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Ineighbor_alltoallw(sendbuf, sendcounts, sdispls, sendtypes, recvbuf, recvcounts, rdispls, recvtypes, comm, request)
+        request[]
+    end
+    @inline function MPI_Ineighbor_alltoallw(sendbuf::Buffer, sendcounts::Buffer{Int64}, sdispls::Buffer{Int64}, sendtypes::Buffer{Mpich.MPI_Datatype},
+                                             recvbuf::Buffer, recvcounts::Buffer{Int64}, rdispls::Buffer{Int64}, recvtypes::Buffer{Mpich.MPI_Datatype},
+                                             comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request})
+        Mpich.MPI_Ineighbor_alltoallw_c(Ptr{Nothing}(⅋(sendbuf)), ⅋(sendcounts), ⅋(sdispls), ⅋(sendtypes),
+                                        Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(rdispls), ⅋(recvtypes), comm, ⅋(request))
+    end
+    export MPI_Alltoallw, MPI_Ialltoallw, MPI_Neighbor_alltoallw, MPI_Ineighbor_alltoallw
+
 
     # Info
     """

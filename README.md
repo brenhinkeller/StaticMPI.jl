@@ -63,9 +63,9 @@ The (more) Julian interface includes:
   `MPI_Isend`, `MPI_Issend`, `MPI_Irecv`, `MPI_Iprobe` with `MPI_Wait`, `MPI_Waitany`, `MPI_Waitsome`, `MPI_Waitall`, `MPI_Test`, `MPI_Testany`,
   `MPI_Testsome`, `MPI_Testall`, `MPI_Request_get_status`, `MPI_Request_free`, `MPI_Cancel`
 * **Collectives:** `MPI_Barrier`, `MPI_Bcast`, `MPI_Scatter`, `MPI_Scatterv`, `MPI_Gather`, `MPI_Gatherv`, `MPI_Allgather`, `MPI_Allgatherv`,
-  `MPI_Alltoall`, `MPI_Alltoallv`, `MPI_Reduce`, `MPI_Allreduce`, `MPI_Reduce_scatter_block`, `MPI_Scan`, `MPI_Exscan`, and the non-blocking
+  `MPI_Alltoall`, `MPI_Alltoallv`, `MPI_Alltoallw` (a datatype for each rank, in bytes), `MPI_Reduce`, `MPI_Allreduce`, `MPI_Reduce_scatter_block`, `MPI_Scan`, `MPI_Exscan`, and the non-blocking
   `MPI_Iscatter`, `MPI_Ibcast`, `MPI_Igather`, `MPI_Ireduce`, `MPI_Iallreduce`, and the collectives along the edges of a topology:
-  `MPI_Neighbor_allgather`, `MPI_Neighbor_allgatherv`, `MPI_Neighbor_alltoall`, `MPI_Neighbor_alltoallv` (and the non-blocking `MPI_Ineighbor_*`), with `MPI_Neighbor_degrees`
+  `MPI_Neighbor_allgather`, `MPI_Neighbor_allgatherv`, `MPI_Neighbor_alltoall`, `MPI_Neighbor_alltoallv`, `MPI_Neighbor_alltoallw` (and the non-blocking `MPI_Ineighbor_*`), with `MPI_Neighbor_degrees`
 * **One-sided:** `MPI_Win_create`, `MPI_Win_fence`, `MPI_Put`, `MPI_Get`, `MPI_Accumulate`, `MPI_Win_free`, and with locks
   `MPI_Win_lock`, `MPI_Win_unlock`, `MPI_Win_lock_all`, `MPI_Win_unlock_all`, `MPI_Win_flush`, `MPI_Win_flush_all`, `MPI_Win_sync`, and the
   atomic `MPI_Fetch_and_op`, `MPI_Compare_and_swap`, `MPI_Get_accumulate` (what they fetch is only there after the flush or unlock)
