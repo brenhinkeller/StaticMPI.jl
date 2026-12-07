@@ -251,6 +251,33 @@ end
             end
         end
 
+        @testset "mpibsend" begin
+            @test mpirun(build("mpibsend", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "bsend.$r.b")))
+                left = (r + 3) % 4
+                @test A[1:3] == 100left .+ [1, 2, 3] # MPI_Bsend: what was sent, and not what the array became
+                @test A[4:5] == 10left .+ [1, 2] # MPI_Ibsend
+                @test A[6:7] == left .+ [0.5, 0.75] # MPI_Bsend_init, started twice
+                @test A[8] == 1 # MPI_Buffer_detach: the size that was attached
+                @test A[9] == 8 # MPI_Pack_size
+            end
+        end
+
+        @testset "mpipack" begin
+            @test mpirun(build("mpipack", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "pack.$r.b")))
+                left = (r + 3) % 4
+                @test A[1:2] == [8r + 35, 8left + 35] # the bytes packed (4 + 8 numbers + 13 + 2), and those of the neighbor
+                @test A[3] == left + 2 # MPI_Unpack: the count
+                @test A[4] == sum(100left .+ (1:left + 2)) # the numbers
+                @test A[5:7] == [left + 0.5, left + 10, left] # the struct
+                @test A[8:9] == [65 + left, 66 + left] # the bytes
+                @test A[10] == 1 # all of it was unpacked
+            end
+        end
+
         @testset "mpirequests" begin
             @test mpirun(build("mpirequests", dir), 4, dir)
             for r in 0:3

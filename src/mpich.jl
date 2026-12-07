@@ -191,6 +191,7 @@ const MPI_MAX_PROCESSOR_NAME = 128
 const MPI_MAX_LIBRARY_VERSION_STRING = 8192
 const MPI_MAX_ERROR_STRING = 512
 const MPI_MODE_NOCHECK     = 1024
+const MPI_BSEND_OVERHEAD    = 96 # the bytes that each buffered message needs besides its data
 const MPI_LOCK_EXCLUSIVE    = 234
 const MPI_LOCK_SHARED       = 235
 const MPI_MODE_NOSTORE     = 2048
@@ -305,7 +306,7 @@ mpitype(::Type{ComplexF64}) = MPI_C_DOUBLE_COMPLEX
 export mpitype
 export MPI_MAX_PROCESSOR_NAME, MPI_MAX_LIBRARY_VERSION_STRING, MPI_MAX_ERROR_STRING, MPI_MODE_NOCHECK, MPI_MODE_NOSTORE, MPI_MODE_NOPUT, MPI_MODE_NOPRECEDE, MPI_MODE_NOSUCCEED
 export MPI_GRAPH, MPI_CART, MPI_DIST_GRAPH
-export MPI_LOCK_EXCLUSIVE, MPI_LOCK_SHARED, MPI_MAX_INFO_KEY, MPI_MAX_INFO_VAL
+export MPI_BSEND_OVERHEAD, MPI_LOCK_EXCLUSIVE, MPI_LOCK_SHARED, MPI_MAX_INFO_KEY, MPI_MAX_INFO_VAL
 export MPI_UNDEFINED, MPI_PROC_NULL, MPI_ANY_SOURCE, MPI_ROOT, MPI_ANY_TAG, MPI_ERRORS_ARE_FATAL, MPI_ERRORS_RETURN, MPI_ERRHANDLER_NULL
 
 # Functions
@@ -1164,6 +1165,23 @@ const MPIX_GPU_SUPPORT_HIP   = 2
 @inline MPI_Alltoall_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, comm::MPI_Comm, info::MPI_Info, request::Ptr{MPI_Request}) =
    @symbolcall MPI_Alltoall_init_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32, recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, comm.x::UInt32, info.x::UInt32, request::Ptr{MPI_Request})::Int32
 
+# Buffered sends and packing (with the large counts)
+@inline MPI_Bsend_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, dest::Int32, tag::Int32, comm::MPI_Comm) =
+   @symbolcall MPI_Bsend_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, dest::Int32, tag::Int32, comm.x::UInt32)::Int32
+@inline MPI_Ibsend_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, dest::Int32, tag::Int32, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Ibsend_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, dest::Int32, tag::Int32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Bsend_init_c(buf::Ptr{Nothing}, count::Int64, datatype::MPI_Datatype, dest::Int32, tag::Int32, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Bsend_init_c(buf::Ptr{Nothing}, count::Int64, datatype.x::UInt32, dest::Int32, tag::Int32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Buffer_attach_c(buffer::Ptr{Nothing}, size::Int64) =
+   @symbolcall MPI_Buffer_attach_c(buffer::Ptr{Nothing}, size::Int64)::Int32
+@inline MPI_Buffer_detach_c(buffer_addr::Ptr{Nothing}, size::Ptr{Int64}) =
+   @symbolcall MPI_Buffer_detach_c(buffer_addr::Ptr{Nothing}, size::Ptr{Int64})::Int32
+@inline MPI_Pack_c(inbuf::Ptr{Nothing}, incount::Int64, datatype::MPI_Datatype, outbuf::Ptr{Nothing}, outsize::Int64, position::Ptr{Int64}, comm::MPI_Comm) =
+   @symbolcall MPI_Pack_c(inbuf::Ptr{Nothing}, incount::Int64, datatype.x::UInt32, outbuf::Ptr{Nothing}, outsize::Int64, position::Ptr{Int64}, comm.x::UInt32)::Int32
+@inline MPI_Unpack_c(inbuf::Ptr{Nothing}, insize::Int64, position::Ptr{Int64}, outbuf::Ptr{Nothing}, outcount::Int64, datatype::MPI_Datatype, comm::MPI_Comm) =
+   @symbolcall MPI_Unpack_c(inbuf::Ptr{Nothing}, insize::Int64, position::Ptr{Int64}, outbuf::Ptr{Nothing}, outcount::Int64, datatype.x::UInt32, comm.x::UInt32)::Int32
+@inline MPI_Pack_size_c(incount::Int64, datatype::MPI_Datatype, comm::MPI_Comm, size::Ptr{Int64}) =
+   @symbolcall MPI_Pack_size_c(incount::Int64, datatype.x::UInt32, comm.x::UInt32, size::Ptr{Int64})::Int32
 # The all-to-all of a datatype for each rank (the displacements are in bytes)
 @inline MPI_Alltoallw_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtypes::Ptr{MPI_Datatype}, recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtypes::Ptr{MPI_Datatype}, comm::MPI_Comm) =
    @symbolcall MPI_Alltoallw_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtypes::Ptr{MPI_Datatype}, recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtypes::Ptr{MPI_Datatype}, comm.x::UInt32)::Int32

@@ -68,7 +68,7 @@ module StaticMPI
     const Reducing = Union{Typed, AbstractArray{<:Reducible}, Ref{<:Reducible}}
     # Defined instances of MPI types
     export MPI_COMM_WORLD, MPI_COMM_SELF, MPI_COMM_NULL, MPI_REQUEST_NULL,
-    MPI_STATUS_NULL, MPI_MESSAGE_NULL, MPI_MESSAGE_NO_PROC, MPI_FILE_NULL, MPI_DATATYPE_NULL,
+    MPI_STATUS_NULL, MPI_MESSAGE_NULL, MPI_MESSAGE_NO_PROC, MPI_PACKED, MPI_BSEND_OVERHEAD, MPI_FILE_NULL, MPI_DATATYPE_NULL,
     MPI_INFO_NULL, MPI_OP_NULL, MPI_MAX, MPI_MIN, MPI_SUM, MPI_PROD, MPI_LAND,
     MPI_BAND, MPI_LOR, MPI_BOR, MPI_LXOR, MPI_BXOR, MPI_MINLOC, MPI_MAXLOC,
     MPI_REPLACE, MPI_NO_OP
@@ -577,6 +577,79 @@ module StaticMPI
         request[]
     end
     export MPI_Mprobe, MPI_Improbe, MPI_Mrecv, MPI_Imrecv
+
+    # Buffered sends, and packing into a buffer of bytes
+    """
+    ```julia
+    MPI_Buffer_attach(buffer::Buffer)
+    size = MPI_Buffer_detach()
+    MPI_Bsend(buffer, dest, tag, comm)
+    request = MPI_Ibsend(buffer, dest, tag, comm)
+    request = MPI_Bsend_init(buffer, dest, tag, comm)
+    ```
+    `MPI_Bsend` is the send that always returns at once: the message is copied to a buffer that the program gave MPI, so it
+    does not wait for the receive and `buffer` can be used again (and nothing blocks when the receives are made later).
+    That buffer is `MPI_Buffer_attach`ed first (any array: it is used as its bytes, and has to stay until the
+    detach), with room for each message that is not yet received: `MPI_Pack_size(count, T, comm) + MPI_BSEND_OVERHEAD` bytes
+    for each. `MPI_Buffer_detach` waits for those to be sent, and returns the size in bytes of the buffer that was attached.
+    `MPI_Ibsend` and `MPI_Bsend_init` (see `MPI_Start`) are the non-blocking and the persistent forms.
+    """
+    @inline MPI_Buffer_attach(buffer::Buffer) = Mpich.MPI_Buffer_attach_c(Ptr{Nothing}(⅋(buffer)), (length(buffer) * sizeof(eltype(buffer))) % Int64)
+    @inline function MPI_Buffer_detach()
+        address = Base.RefValue(C_NULL)
+        size = Base.RefValue(zero(Int64))
+        Mpich.MPI_Buffer_detach_c(Ptr{Nothing}(⅋(address)), ⅋(size))
+        size[] % Int
+    end
+    @inline MPI_Bsend(buffer::Buffer, dest, tag, comm::Mpich.MPI_Comm) =
+        Mpich.MPI_Bsend_c(Ptr{Nothing}(⅋(buffer)), length(buffer), datatype(buffer), dest % Int32, tag % Int32, comm)
+    @inline function MPI_Ibsend(buffer, dest, tag, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Ibsend(buffer, dest, tag, comm, request)
+        request[]
+    end
+    @inline MPI_Ibsend(buffer::Buffer, dest, tag, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Ibsend_c(Ptr{Nothing}(⅋(buffer)), length(buffer), datatype(buffer), dest % Int32, tag % Int32, comm, ⅋(request))
+    @inline function MPI_Bsend_init(buffer, dest, tag, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Bsend_init(buffer, dest, tag, comm, request)
+        request[]
+    end
+    @inline MPI_Bsend_init(buffer::Buffer, dest, tag, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) =
+        Mpich.MPI_Bsend_init_c(Ptr{Nothing}(⅋(buffer)), length(buffer), datatype(buffer), dest % Int32, tag % Int32, comm, ⅋(request))
+    export MPI_Buffer_attach, MPI_Buffer_detach, MPI_Bsend, MPI_Ibsend, MPI_Bsend_init
+
+    """
+    ```julia
+    bytes = MPI_Pack_size(count::Int, T::Type, comm::MPI_Comm)
+    position = MPI_Pack(inbuf::Buffer, outbuf::Buffer{UInt8}, position::Int, comm::MPI_Comm)
+    position = MPI_Unpack(inbuf::Buffer{UInt8}, position::Int, outbuf::Buffer, comm::MPI_Comm)
+    ```
+    Several things of different types in one message: `MPI_Pack` puts the elements of `inbuf` (with its datatype, a
+    `MPI_Typed` one included) into `outbuf` from the byte `position` (counted from 0) and returns the position after them;
+    `MPI_Pack_size` is how many bytes `count` elements of `T` take at most, to make `outbuf` big enough. Send what is
+    packed as `MPI_Typed(outbuf, MPI_PACKED, position)` (the count is the bytes), receive it into a buffer of bytes in the same
+    way (`MPI_Get_count(status, MPI_PACKED)` is how many came), and `MPI_Unpack` the elements in the same order, from the
+    position 0, into `outbuf`, which gets as many as it has room for.
+    """
+    @inline function MPI_Pack_size(count, ::Type{T}, comm::Mpich.MPI_Comm) where T
+        size = Base.RefValue(zero(Int64))
+        element = MPI_Type_create(T)
+        Mpich.MPI_Pack_size_c(count % Int64, element, comm, ⅋(size))
+        free_derived(T, element)
+        size[] % Int
+    end
+    @inline function MPI_Pack(inbuf::Buffer, outbuf::Buffer{UInt8}, position::Integer, comm::Mpich.MPI_Comm)
+        pos = Base.RefValue(position % Int64)
+        Mpich.MPI_Pack_c(Ptr{Nothing}(⅋(inbuf)), length(inbuf), datatype(inbuf), Ptr{Nothing}(⅋(outbuf)), length(outbuf), ⅋(pos), comm)
+        pos[] % Int
+    end
+    @inline function MPI_Unpack(inbuf::Buffer{UInt8}, position::Integer, outbuf::Buffer, comm::Mpich.MPI_Comm)
+        pos = Base.RefValue(position % Int64)
+        Mpich.MPI_Unpack_c(Ptr{Nothing}(⅋(inbuf)), length(inbuf), ⅋(pos), Ptr{Nothing}(⅋(outbuf)), length(outbuf), datatype(outbuf), comm)
+        pos[] % Int
+    end
+    export MPI_Pack_size, MPI_Pack, MPI_Unpack
 
     """
     ```julia

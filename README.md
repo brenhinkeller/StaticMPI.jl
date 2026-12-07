@@ -69,6 +69,8 @@ The (more) Julian interface includes:
 * **One-sided:** `MPI_Win_create`, `MPI_Win_fence`, `MPI_Put`, `MPI_Get`, `MPI_Accumulate`, `MPI_Win_free`, and with locks
   `MPI_Win_lock`, `MPI_Win_unlock`, `MPI_Win_lock_all`, `MPI_Win_unlock_all`, `MPI_Win_flush`, `MPI_Win_flush_all`, `MPI_Win_sync`, and the
   atomic `MPI_Fetch_and_op`, `MPI_Compare_and_swap`, `MPI_Get_accumulate` (what they fetch is only there after the flush or unlock)
+* **Buffered sends:** `MPI_Buffer_attach`, `MPI_Buffer_detach`, `MPI_Bsend`, `MPI_Ibsend`, `MPI_Bsend_init` (with `MPI_BSEND_OVERHEAD`)
+* **Packing:** `MPI_Pack_size`, `MPI_Pack`, `MPI_Unpack` (with `MPI_PACKED`), for several things of different types in one message
 * **Operations of your own:** `@mpi_op`, `MPI_Op_create(@mpi_function(f), commute)`, `MPI_Op_free`, `MPI_Op_commutative`, for the reductions of numbers, structs and tuples
 * **Persistent requests:** `MPI_Send_init`, `MPI_Ssend_init`, `MPI_Rsend_init`, `MPI_Recv_init`, and the MPI 4 ones of the collectives (`MPI_Barrier_init`, `MPI_Bcast_init`,
   `MPI_Reduce_init`, `MPI_Allreduce_init`, `MPI_Gather_init`, `MPI_Scatter_init`, `MPI_Allgather_init`, `MPI_Alltoall_init`), started with `MPI_Start` or `MPI_Startall`
