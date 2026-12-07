@@ -54,6 +54,14 @@ end
             @test read(joinpath(dir, "results1.b"), String) == "0000111122223333"
         end
 
+        @testset "mpifileseq" begin
+            # (the file pointer: the files hold what each rank wrote, and each rank read it back)
+            @test mpirun(build("mpifileseq", dir), 4, dir)
+            for r in 0:3
+                @test reinterpret(Float64, read(joinpath(dir, "fileseq.$r.b"))) == [fill(r + 1., 3); fill(r + 10., 3); fill(r + 100., 3)]
+            end
+        end
+
         @testset "mpimatmul" begin
             @test mpirun(build("mpimatmul", dir), 4, dir, "5", "10")
             A = parsedlm(Float64, StaticString(joinpath(dir, "results.csv")), ',')
@@ -164,6 +172,100 @@ end
                 @test A[20:21] == [left, left + 0.5] # a tuple as a type
                 r == 1 && @test A[22:25] == [11, 12, 13, 14] # MPI_Type_vector: the first row of a matrix
             end
+        end
+
+        @testset "mpirequests" begin
+            @test mpirun(build("mpirequests", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "requests.$r.b")))
+                if r == 0
+                    @test A[1:2] == [60, 3] # MPI_Waitsome: 10 + 20 + 30, and the three finished
+                    @test A[3:4] == [63, 3] # MPI_Testany
+                    @test A[5:6] == [66, 3] # MPI_Testsome
+                    @test A[7:9] == [1, 3, 77] # MPI_Request_get_status: the source and tag of the status, and then what was received
+                end
+                @test A[10] == 5 * ((r + 3) % 4) + 1 # MPI_Request_free of a send
+            end
+        end
+
+        @testset "mpigroups" begin
+            @test mpirun(build("mpigroups", dir), 4, dir)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "groups.$r.b")))
+                @test A[1:2] == [4, r] # MPI_Comm_group, MPI_Group_size, MPI_Group_rank
+                @test A[3] == 2 # MPI_Group_incl
+                @test A[4] == (iseven(r) ? r ÷ 2 : MPI_UNDEFINED) # the rank in the group of the even ranks
+                @test A[5] == (isodd(r) ? r ÷ 2 : MPI_UNDEFINED) # MPI_Group_excl: the odd ranks
+                @test A[6:8] == [4, 0, 2] # MPI_Group_union, MPI_Group_intersection, MPI_Group_difference
+                @test A[9:11] == [MPI_IDENT, MPI_UNEQUAL, MPI_SIMILAR] # MPI_Group_compare
+                @test A[12:13] == [1, 3] # MPI_Group_translate_ranks
+                @test A[14] == (iseven(r) ? 2 : -1) # MPI_Comm_create: no communicator for the ranks that are not in the group
+                iseven(r) && @test A[15] == r ÷ 2
+                @test A[16:18] == [2, 2, 2] # MPI_Dims_create, MPI_Cartdim_get
+                @test A[19:21] == [r ÷ 2, r % 2, r] # MPI_Cart_coords, MPI_Cart_rank
+                @test A[22:23] == [(r + 2) % 4, (r + 2) % 4] # MPI_Cart_shift along the dimension that wraps around
+                @test A[24:25] == [isodd(r) ? r - 1 : MPI_PROC_NULL, iseven(r) ? r + 1 : MPI_PROC_NULL] # and along the one that does not
+                @test A[26:27] == [2, r % 2] # MPI_Cart_sub: the row
+                @test A[28:29] == [2, 12] # MPI_Info_set, MPI_Info_get_nkeys, MPI_Info_get_string
+                @test A[30:31] == [UInt8('s'), UInt8('e')]
+                @test A[32] == -1 # a key that is not there
+                @test A[33] == UInt8('a') # MPI_Info_get_nthkey
+                @test A[34:36] == [1, 2, 4] # MPI_Info_delete, MPI_Info_dup, MPI_Comm_dup_with_info
+            end
+        end
+
+        @testset "mpigraph" begin
+            @test mpirun(build("mpigraph", dir), 4, dir)
+            graph_neighbors(m) = [(m + 3) % 4, (m + 1) % 4] # (the ring as a graph: the nodes before and after)
+            for r in 0:3
+                A = reinterpret(Float64, read(joinpath(dir, "graph.$r.b")))
+                left, right = (r + 3) % 4, (r + 1) % 4
+                c1 = r % 2
+                other = (r + 2) % 4 # (the rank along the dimension that wraps around: both neighbors)
+                @test A[1:3] == [2, 4, 4] # MPI_Topo_test (MPI_CART), MPI_Neighbor_degrees: 2 for each dimension
+                @test A[4:7] == [1, 0, r ÷ 2, c1] # MPI_Cart_get
+                # a grid that does not wrap around in the second dimension: no neighbor where it ends, and nothing is received from it
+                from_neighbors = [other, other, c1 == 0 ? -1 : r - 1, c1 == 0 ? r + 1 : -1]
+                @test A[8:11] == from_neighbors # MPI_Neighbor_allgather
+                @test A[16:19] == from_neighbors # MPI_Ineighbor_allgather
+                # alltoall: what a neighbor sent to the direction that is toward this rank
+                to_me = [10other + 2, 10other + 1, c1 == 0 ? -1 : 10(r - 1) + 4, c1 == 0 ? 10(r + 1) + 3 : -1]
+                @test A[12:15] == to_me # MPI_Neighbor_alltoall
+                @test A[20:23] == to_me # MPI_Ineighbor_alltoall
+                # a ring with a direction on the edges
+                @test A[24:27] == [3, 1, 1, 0] # MPI_Topo_test (MPI_DIST_GRAPH), the degrees, and not weighted
+                @test A[28:29] == [left, right] # MPI_Dist_graph_neighbors
+                @test A[30:31] == [left, 100 + left] # MPI_Neighbor_allgather and MPI_Neighbor_alltoall
+                @test A[32:34] == [1, 1, 2] # the weights
+                @test A[35:38] == [1, 1, left, right] # MPI_Dist_graph_create
+                # a ring as a graph
+                nb = graph_neighbors(r)
+                @test A[39:41] == [1, 4, 8] # MPI_Topo_test (MPI_GRAPH), MPI_Graphdims_get
+                @test A[42:44] == [nb; 2] # MPI_Graph_neighbors, MPI_Graph_neighbors_count
+                @test A[45:46] == [8, nb[1]] # MPI_Graph_get
+                @test A[47:48] == nb # MPI_Neighbor_allgather
+                @test A[49:50] == nb # MPI_Neighbor_allgatherv
+                # what each neighbor sent to this rank: 10 m + the place of this rank in the neighbors of m
+                from_m = [10m + findfirst(==(r), graph_neighbors(m)) for m in nb]
+                @test A[51:52] == from_m # MPI_Neighbor_alltoallv
+                @test A[53:54] == from_m # MPI_Ineighbor_alltoallv
+                @test A[55:56] == nb # MPI_Ineighbor_allgatherv
+            end
+        end
+
+        @testset "mpirma" begin
+            @test mpirun(build("mpirma", dir), 4, dir)
+            A = [reinterpret(Float64, read(joinpath(dir, "rma.$r.b"))) for r in 0:3]
+            @test sort([a[1] for a in A]) == [0, 1, 2, 3] # MPI_Fetch_and_op: the tickets
+            winner = sum(a[2] for a in A)
+            @test count(a -> a[2] > 0, A) == 1 # MPI_Compare_and_swap: one rank set the slot
+            @test all(a -> a[3] >= 0, A) # MPI_Get_accumulate
+            for r in 0:3
+                @test A[r + 1][4] == 4 # MPI_NO_OP with a lock on all ranks and a flush of all
+                @test A[r + 1][5] == winner # with a lock on one and a flush of it
+                @test A[r + 1][6:7] == [10, 10] # MPI_Get_accumulate with MPI_NO_OP
+            end
+            @test A[1][8:11] == [4, winner, 10, 10] # what the rank 0 has in its own memory
         end
 
         @testset "scattergatherbcast" begin

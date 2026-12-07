@@ -844,6 +844,507 @@ module StaticMPI
     export MPI_MAX_PROCESSOR_NAME, MPI_MAX_LIBRARY_VERSION_STRING, MPI_MAX_ERROR_STRING
 
 
+    # Requests that are done with some at a time
+    """
+    ```julia
+    flag, index = MPI_Testany(requests::Buffer{MPI_Request}, status::Buffer{MPI_Status})
+    flag, index, status = MPI_Testany(requests::Buffer{MPI_Request})
+    n = MPI_Waitsome(requests::Buffer{MPI_Request}, indices::Buffer{Int32}, statuses::Buffer{MPI_Status})
+    n = MPI_Testsome(requests::Buffer{MPI_Request}, indices::Buffer{Int32}, statuses::Buffer{MPI_Status})
+    flag, status = MPI_Request_get_status(request::MPI_Request)
+    MPI_Request_free(request::MPI_Request)
+    ```
+    `MPI_Testany` says whether one of the operations of the `requests` is finished, without waiting for it, and which
+    (`index`, counted from 0 as `MPI_Waitany` does, or `MPI_UNDEFINED`); that one is done with. `MPI_Waitsome` waits
+    until at least one is finished, and `MPI_Testsome` does not wait: each puts the indices of the ones that are finished
+    in `indices` (and their statuses in the same places of `statuses`) and returns how many there are (`MPI_UNDEFINED`
+    where all the requests are done with already). `MPI_Request_get_status` says whether the operation of a request
+    is finished without making it done with, and `MPI_Request_free` frees a request that the program is done with: the
+    operation finishes anyway.
+
+    See also: `MPI_Test`, `MPI_Wait`, `MPI_Waitany`.
+    """
+    @inline function MPI_Testany(requests::Buffer{Mpich.MPI_Request}, status::Buffer{Mpich.MPI_Status})
+        index = Base.RefValue(zero(Int32))
+        flag = Base.RefValue(zero(Int32))
+        Mpich.MPI_Testany(length(requests) % Int32, ⅋(requests), ⅋(index), ⅋(flag), ⅋(status))
+        (flag[] != 0, index[] % Int)
+    end
+    @inline function MPI_Testany(requests::Buffer{Mpich.MPI_Request})
+        status = Base.RefValue(MPI_STATUS_NULL)
+        flag, index = MPI_Testany(requests, status)
+        (flag, index, status[])
+    end
+    @inline function MPI_Waitsome(requests::Buffer{Mpich.MPI_Request}, indices::Buffer{Int32}, statuses::Buffer{Mpich.MPI_Status})
+        n = Base.RefValue(zero(Int32))
+        Mpich.MPI_Waitsome(length(requests) % Int32, ⅋(requests), ⅋(n), ⅋(indices), ⅋(statuses))
+        n[] % Int
+    end
+    @inline function MPI_Testsome(requests::Buffer{Mpich.MPI_Request}, indices::Buffer{Int32}, statuses::Buffer{Mpich.MPI_Status})
+        n = Base.RefValue(zero(Int32))
+        Mpich.MPI_Testsome(length(requests) % Int32, ⅋(requests), ⅋(n), ⅋(indices), ⅋(statuses))
+        n[] % Int
+    end
+    @inline function MPI_Request_get_status(request::Mpich.MPI_Request)
+        flag = Base.RefValue(zero(Int32))
+        status = Base.RefValue(MPI_STATUS_NULL)
+        Mpich.MPI_Request_get_status(request, ⅋(flag), ⅋(status))
+        (flag[] != 0, status[])
+    end
+    @inline MPI_Request_free(request::Mpich.MPI_Request) = with_pointer(Mpich.MPI_Request_free, request)
+    export MPI_Testany, MPI_Waitsome, MPI_Testsome, MPI_Request_get_status, MPI_Request_free
+
+    # Groups of ranks, and communicators made of them
+    """
+    ```julia
+    group = MPI_Comm_group(comm::MPI_Comm)
+    newcomm = MPI_Comm_create(comm::MPI_Comm, group::MPI_Group)
+    n = MPI_Group_size(group::MPI_Group)
+    r = MPI_Group_rank(group::MPI_Group)
+    newgroup = MPI_Group_incl(group::MPI_Group, ranks::Buffer{Int32})
+    newgroup = MPI_Group_excl(group::MPI_Group, ranks::Buffer{Int32})
+    newgroup = MPI_Group_union(group1::MPI_Group, group2::MPI_Group)
+    newgroup = MPI_Group_intersection(group1::MPI_Group, group2::MPI_Group)
+    newgroup = MPI_Group_difference(group1::MPI_Group, group2::MPI_Group)
+    MPI_Group_translate_ranks(group1::MPI_Group, ranks1::Buffer{Int32}, group2::MPI_Group, ranks2::Buffer{Int32})
+    c = MPI_Group_compare(group1::MPI_Group, group2::MPI_Group)
+    MPI_Group_free(group::MPI_Group)
+    ```
+    The ranks of a communicator as a group (`MPI_Comm_group`), the groups made of some of them (`MPI_Group_incl` has the
+    `ranks` of `group` that are listed, in that order; `MPI_Group_excl` has the others) or of two groups, and a
+    communicator of the ranks of a group (`MPI_Comm_create`, which all ranks of `comm` call: the ranks that are not in
+    `group` get `MPI_COMM_NULL`). `MPI_Group_rank` is `MPI_UNDEFINED` for a rank that is not in the group,
+    `MPI_Group_translate_ranks` puts the ranks of `group2` that the ranks `ranks1` of `group1` are in `ranks2`
+    (`MPI_UNDEFINED` for those that are not in it), and `MPI_Group_compare` is `MPI_IDENT`, `MPI_SIMILAR` (the same
+    ranks, in another order) or `MPI_UNEQUAL`. Free a group that was made (`MPI_Group_free`) and a communicator
+    (`MPI_Comm_free`).
+    """
+    @inline function MPI_Comm_group(comm::Mpich.MPI_Comm)
+        group = Base.RefValue(MPI_GROUP_NULL)
+        Mpich.MPI_Comm_group(comm, ⅋(group))
+        group[]
+    end
+    @inline function MPI_Comm_create(comm::Mpich.MPI_Comm, group::Mpich.MPI_Group)
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Comm_create(comm, group, ⅋(newcomm))
+        newcomm[]
+    end
+    @inline function MPI_Group_size(group::Mpich.MPI_Group)
+        n = Base.RefValue(zero(Int32))
+        Mpich.MPI_Group_size(group, ⅋(n))
+        n[] % Int
+    end
+    @inline function MPI_Group_rank(group::Mpich.MPI_Group)
+        r = Base.RefValue(zero(Int32))
+        Mpich.MPI_Group_rank(group, ⅋(r))
+        r[] % Int
+    end
+    @inline function MPI_Group_incl(group::Mpich.MPI_Group, ranks::Buffer{Int32})
+        newgroup = Base.RefValue(MPI_GROUP_NULL)
+        Mpich.MPI_Group_incl(group, length(ranks) % Int32, ⅋(ranks), ⅋(newgroup))
+        newgroup[]
+    end
+    @inline function MPI_Group_excl(group::Mpich.MPI_Group, ranks::Buffer{Int32})
+        newgroup = Base.RefValue(MPI_GROUP_NULL)
+        Mpich.MPI_Group_excl(group, length(ranks) % Int32, ⅋(ranks), ⅋(newgroup))
+        newgroup[]
+    end
+    @inline function MPI_Group_union(group1::Mpich.MPI_Group, group2::Mpich.MPI_Group)
+        newgroup = Base.RefValue(MPI_GROUP_NULL)
+        Mpich.MPI_Group_union(group1, group2, ⅋(newgroup))
+        newgroup[]
+    end
+    @inline function MPI_Group_intersection(group1::Mpich.MPI_Group, group2::Mpich.MPI_Group)
+        newgroup = Base.RefValue(MPI_GROUP_NULL)
+        Mpich.MPI_Group_intersection(group1, group2, ⅋(newgroup))
+        newgroup[]
+    end
+    @inline function MPI_Group_difference(group1::Mpich.MPI_Group, group2::Mpich.MPI_Group)
+        newgroup = Base.RefValue(MPI_GROUP_NULL)
+        Mpich.MPI_Group_difference(group1, group2, ⅋(newgroup))
+        newgroup[]
+    end
+    @inline MPI_Group_translate_ranks(group1::Mpich.MPI_Group, ranks1::Buffer{Int32}, group2::Mpich.MPI_Group, ranks2::Buffer{Int32}) =
+        Mpich.MPI_Group_translate_ranks(group1, length(ranks1) % Int32, ⅋(ranks1), group2, ⅋(ranks2))
+    @inline function MPI_Group_compare(group1::Mpich.MPI_Group, group2::Mpich.MPI_Group)
+        c = Base.RefValue(zero(Int32))
+        Mpich.MPI_Group_compare(group1, group2, ⅋(c))
+        c[] % Int
+    end
+    @inline MPI_Group_free(group::Mpich.MPI_Group) = with_pointer(Mpich.MPI_Group_free, group)
+    export MPI_Comm_group, MPI_Comm_create, MPI_Group_size, MPI_Group_rank, MPI_Group_incl, MPI_Group_excl, MPI_Group_union
+    export MPI_Group_intersection, MPI_Group_difference, MPI_Group_translate_ranks, MPI_Group_compare, MPI_Group_free
+
+    # Cartesian topologies
+    """
+    ```julia
+    MPI_Dims_create(nnodes::Int, dims::Buffer{Int32})
+    newcomm = MPI_Cart_create(comm::MPI_Comm, dims::Buffer{Int32}, periods::Buffer{Int32}, reorder::Bool = false)
+    n = MPI_Cartdim_get(comm::MPI_Comm)
+    MPI_Cart_coords(comm::MPI_Comm, rank::Int, coords::Buffer{Int32})
+    rank = MPI_Cart_rank(comm::MPI_Comm, coords::Buffer{Int32})
+    source, dest = MPI_Cart_shift(comm::MPI_Comm, direction::Int, displacement::Int)
+    subcomm = MPI_Cart_sub(comm::MPI_Comm, remain_dims::Buffer{Int32})
+    ```
+    Ranks arranged on a grid (the lengths of `dims`, which is the size in each dimension: `periods` is 1 for the
+    dimensions that wrap around and 0 for the others). `MPI_Dims_create` fills in the zeros of `dims` with a grid of
+    `nnodes` ranks, `MPI_Cart_create` makes the communicator (the ranks that do not fit in the grid get
+    `MPI_COMM_NULL`; all ranks of `comm` call it), `MPI_Cart_coords` and `MPI_Cart_rank` change between the rank and
+    its coordinates (counted from 0), and `MPI_Cart_shift` is the ranks that a rank receives from and sends to when the
+    data moves `displacement` places along the dimension `direction` (counted from 0), `MPI_PROC_NULL` past an
+    edge that does not wrap around. `MPI_Cart_sub` makes a communicator of the dimensions that `remain_dims` has a 1
+    for, one for each of the others.
+    """
+    @inline MPI_Dims_create(nnodes::Integer, dims::Buffer{Int32}) = Mpich.MPI_Dims_create(nnodes % Int32, length(dims) % Int32, ⅋(dims))
+    @inline function MPI_Cart_create(comm::Mpich.MPI_Comm, dims::Buffer{Int32}, periods::Buffer{Int32}, reorder::Bool = false)
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Cart_create(comm, length(dims) % Int32, ⅋(dims), ⅋(periods), reorder % Int32, ⅋(newcomm))
+        newcomm[]
+    end
+    @inline function MPI_Cartdim_get(comm::Mpich.MPI_Comm)
+        n = Base.RefValue(zero(Int32))
+        Mpich.MPI_Cartdim_get(comm, ⅋(n))
+        n[] % Int
+    end
+    @inline MPI_Cart_coords(comm::Mpich.MPI_Comm, rank::Integer, coords::Buffer{Int32}) =
+        Mpich.MPI_Cart_coords(comm, rank % Int32, length(coords) % Int32, ⅋(coords))
+    @inline function MPI_Cart_rank(comm::Mpich.MPI_Comm, coords::Buffer{Int32})
+        rank = Base.RefValue(zero(Int32))
+        Mpich.MPI_Cart_rank(comm, ⅋(coords), ⅋(rank))
+        rank[] % Int
+    end
+    @inline function MPI_Cart_shift(comm::Mpich.MPI_Comm, direction::Integer, displacement::Integer)
+        source = Base.RefValue(zero(Int32))
+        dest = Base.RefValue(zero(Int32))
+        Mpich.MPI_Cart_shift(comm, direction % Int32, displacement % Int32, ⅋(source), ⅋(dest))
+        (source[] % Int, dest[] % Int)
+    end
+    @inline function MPI_Cart_sub(comm::Mpich.MPI_Comm, remain_dims::Buffer{Int32})
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Cart_sub(comm, ⅋(remain_dims), ⅋(newcomm))
+        newcomm[]
+    end
+    export MPI_Dims_create, MPI_Cart_create, MPI_Cartdim_get, MPI_Cart_coords, MPI_Cart_rank, MPI_Cart_shift, MPI_Cart_sub
+    @inline MPI_Cart_get(comm::Mpich.MPI_Comm, dims::Buffer{Int32}, periods::Buffer{Int32}, coords::Buffer{Int32}) =
+        Mpich.MPI_Cart_get(comm, length(dims) % Int32, ⅋(dims), ⅋(periods), ⅋(coords))
+    export MPI_Cart_get
+
+    # Graph topologies
+    """
+    ```julia
+    kind = MPI_Topo_test(comm::MPI_Comm)
+    newcomm = MPI_Graph_create(comm::MPI_Comm, index::Buffer{Int32}, edges::Buffer{Int32}, reorder::Bool = false)
+    nnodes, nedges = MPI_Graphdims_get(comm::MPI_Comm)
+    MPI_Graph_get(comm::MPI_Comm, index::Buffer{Int32}, edges::Buffer{Int32})
+    n = MPI_Graph_neighbors_count(comm::MPI_Comm, rank::Int)
+    MPI_Graph_neighbors(comm::MPI_Comm, rank::Int, neighbors::Buffer{Int32})
+    ```
+    Ranks that are the nodes of a graph, in which each rank is connected to some others (this is the older, whole-graph
+    description: see `MPI_Dist_graph_create_adjacent` for one that each rank gives its own part of). `index` has for
+    each node the number of edges of it and of the nodes before it in total, and `edges` the nodes that the edges of each
+    node go to, one node after another: for nodes 0, 1, 2 and 3 in a ring, `index = [2, 4, 6, 8]` and `edges =
+    [1, 3, 0, 2, 1, 3, 0, 2]`. `MPI_Graph_create` makes the communicator (the ranks of `comm` that are not nodes get
+    `MPI_COMM_NULL`; all ranks call it), `MPI_Topo_test` says what a communicator is (`MPI_GRAPH`, `MPI_CART`,
+    `MPI_DIST_GRAPH` or `MPI_UNDEFINED`), and the others read back what was made. Free the communicator with `MPI_Comm_free`.
+    """
+    @inline function MPI_Topo_test(comm::Mpich.MPI_Comm)
+        kind = Base.RefValue(zero(Int32))
+        Mpich.MPI_Topo_test(comm, ⅋(kind))
+        kind[] % Int
+    end
+    @inline function MPI_Graph_create(comm::Mpich.MPI_Comm, index::Buffer{Int32}, edges::Buffer{Int32}, reorder::Bool = false)
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Graph_create(comm, length(index) % Int32, ⅋(index), ⅋(edges), reorder % Int32, ⅋(newcomm))
+        newcomm[]
+    end
+    @inline function MPI_Graphdims_get(comm::Mpich.MPI_Comm)
+        nnodes = Base.RefValue(zero(Int32))
+        nedges = Base.RefValue(zero(Int32))
+        Mpich.MPI_Graphdims_get(comm, ⅋(nnodes), ⅋(nedges))
+        (nnodes[] % Int, nedges[] % Int)
+    end
+    @inline MPI_Graph_get(comm::Mpich.MPI_Comm, index::Buffer{Int32}, edges::Buffer{Int32}) =
+        Mpich.MPI_Graph_get(comm, length(index) % Int32, length(edges) % Int32, ⅋(index), ⅋(edges))
+    @inline function MPI_Graph_neighbors_count(comm::Mpich.MPI_Comm, rank::Integer)
+        n = Base.RefValue(zero(Int32))
+        Mpich.MPI_Graph_neighbors_count(comm, rank % Int32, ⅋(n))
+        n[] % Int
+    end
+    @inline MPI_Graph_neighbors(comm::Mpich.MPI_Comm, rank::Integer, neighbors::Buffer{Int32}) =
+        Mpich.MPI_Graph_neighbors(comm, rank % Int32, length(neighbors) % Int32, ⅋(neighbors))
+    export MPI_Topo_test, MPI_Graph_create, MPI_Graphdims_get, MPI_Graph_get, MPI_Graph_neighbors_count, MPI_Graph_neighbors
+    export MPI_GRAPH, MPI_CART, MPI_DIST_GRAPH
+
+    # Graphs that each rank describes its own part of
+    #
+    # (what MPICH has for "no weights" is the pointer that its global `MPI_UNWEIGHTED` holds, a pointer to a variable of its own, so
+    # it is read from the library when the program runs)
+    @inline unweighted() = unsafe_load(Ptr{Ptr{Int32}}(StaticTools.dlsym(StaticTools.RTLD_DEFAULT, c"MPI_UNWEIGHTED")))
+    """
+    ```julia
+    newcomm = MPI_Dist_graph_create_adjacent(comm::MPI_Comm, sources::Buffer{Int32}, destinations::Buffer{Int32}, reorder::Bool = false)
+    newcomm = MPI_Dist_graph_create_adjacent(comm::MPI_Comm, sources::Buffer{Int32}, sourceweights::Buffer{Int32},
+                                             destinations::Buffer{Int32}, destweights::Buffer{Int32}, reorder::Bool = false)
+    newcomm = MPI_Dist_graph_create(comm::MPI_Comm, sources::Buffer{Int32}, degrees::Buffer{Int32}, destinations::Buffer{Int32}, reorder::Bool = false)
+    indegree, outdegree, weighted = MPI_Dist_graph_neighbors_count(comm::MPI_Comm)
+    MPI_Dist_graph_neighbors(comm::MPI_Comm, sources::Buffer{Int32}, destinations::Buffer{Int32})
+    MPI_Dist_graph_neighbors(comm::MPI_Comm, sources::Buffer{Int32}, sourceweights::Buffer{Int32},
+                             destinations::Buffer{Int32}, destweights::Buffer{Int32})
+    ```
+    A graph of the ranks of `comm` in which the edges have a direction. With `MPI_Dist_graph_create_adjacent` every
+    rank gives the ranks that it receives from (`sources`) and those that it sends to (`destinations`), with the
+    weights of the edges if they have some (all ranks call it). With `MPI_Dist_graph_create` the ranks give edges
+    from anywhere: `sources[i]` has `degrees[i]` edges, to the next `degrees[i]` of the `destinations`. The ranks
+    of the result are those of `comm` unless `reorder` is true. `MPI_Dist_graph_neighbors_count` and
+    `MPI_Dist_graph_neighbors` read back the sources and destinations of the calling rank. Free the
+    communicator with `MPI_Comm_free`.
+
+    See also: `MPI_Neighbor_alltoall` and the other neighbor collectives, which send along these edges.
+    """
+    @inline function MPI_Dist_graph_create_adjacent(comm::Mpich.MPI_Comm, sources::Buffer{Int32}, sourceweights::Buffer{Int32},
+                                                     destinations::Buffer{Int32}, destweights::Buffer{Int32}, reorder::Bool = false)
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Dist_graph_create_adjacent(comm, length(sources) % Int32, ⅋(sources), ⅋(sourceweights), length(destinations) % Int32,
+                                             ⅋(destinations), ⅋(destweights), MPI_INFO_NULL, reorder % Int32, ⅋(newcomm))
+        newcomm[]
+    end
+    @inline function MPI_Dist_graph_create_adjacent(comm::Mpich.MPI_Comm, sources::Buffer{Int32}, destinations::Buffer{Int32}, reorder::Bool = false)
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Dist_graph_create_adjacent(comm, length(sources) % Int32, ⅋(sources), unweighted(), length(destinations) % Int32,
+                                             ⅋(destinations), unweighted(), MPI_INFO_NULL, reorder % Int32, ⅋(newcomm))
+        newcomm[]
+    end
+    @inline function MPI_Dist_graph_create(comm::Mpich.MPI_Comm, sources::Buffer{Int32}, degrees::Buffer{Int32}, destinations::Buffer{Int32},
+                                            weights::Buffer{Int32}, reorder::Bool = false)
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Dist_graph_create(comm, length(sources) % Int32, ⅋(sources), ⅋(degrees), ⅋(destinations), ⅋(weights),
+                                    MPI_INFO_NULL, reorder % Int32, ⅋(newcomm))
+        newcomm[]
+    end
+    @inline function MPI_Dist_graph_create(comm::Mpich.MPI_Comm, sources::Buffer{Int32}, degrees::Buffer{Int32}, destinations::Buffer{Int32}, reorder::Bool = false)
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Dist_graph_create(comm, length(sources) % Int32, ⅋(sources), ⅋(degrees), ⅋(destinations), unweighted(),
+                                    MPI_INFO_NULL, reorder % Int32, ⅋(newcomm))
+        newcomm[]
+    end
+    @inline function MPI_Dist_graph_neighbors_count(comm::Mpich.MPI_Comm)
+        indegree = Base.RefValue(zero(Int32))
+        outdegree = Base.RefValue(zero(Int32))
+        weighted = Base.RefValue(zero(Int32))
+        Mpich.MPI_Dist_graph_neighbors_count(comm, ⅋(indegree), ⅋(outdegree), ⅋(weighted))
+        (indegree[] % Int, outdegree[] % Int, weighted[] != 0)
+    end
+    @inline MPI_Dist_graph_neighbors(comm::Mpich.MPI_Comm, sources::Buffer{Int32}, sourceweights::Buffer{Int32},
+                                      destinations::Buffer{Int32}, destweights::Buffer{Int32}) =
+        Mpich.MPI_Dist_graph_neighbors(comm, length(sources) % Int32, ⅋(sources), ⅋(sourceweights), length(destinations) % Int32,
+                                       ⅋(destinations), ⅋(destweights))
+    @inline MPI_Dist_graph_neighbors(comm::Mpich.MPI_Comm, sources::Buffer{Int32}, destinations::Buffer{Int32}) =
+        Mpich.MPI_Dist_graph_neighbors(comm, length(sources) % Int32, ⅋(sources), unweighted(), length(destinations) % Int32,
+                                       ⅋(destinations), unweighted())
+    export MPI_Dist_graph_create_adjacent, MPI_Dist_graph_create, MPI_Dist_graph_neighbors_count, MPI_Dist_graph_neighbors
+
+    # Collectives with the neighbors in a topology
+    """
+    ```julia
+    indegree, outdegree = MPI_Neighbor_degrees(comm::MPI_Comm)
+    MPI_Neighbor_allgather(sendbuf::Buffer, recvbuf::Buffer, comm::MPI_Comm)
+    MPI_Neighbor_allgatherv(sendbuf::Buffer, recvbuf::Buffer, recvcounts::Buffer{Int}, displs::Buffer{Int}, comm::MPI_Comm)
+    MPI_Neighbor_alltoall(sendbuf::Buffer, recvbuf::Buffer, comm::MPI_Comm)
+    MPI_Neighbor_alltoallv(sendbuf::Buffer, sendcounts::Buffer{Int}, sdispls::Buffer{Int},
+                           recvbuf::Buffer, recvcounts::Buffer{Int}, rdispls::Buffer{Int}, comm::MPI_Comm)
+    request = MPI_Ineighbor_allgather(sendbuf, recvbuf, comm)    # and `MPI_Ineighbor_allgatherv`, `MPI_Ineighbor_alltoall`,
+    request = MPI_Ineighbor_alltoallv(...)                       # `MPI_Ineighbor_alltoallv`, with a `request` buffer as the last argument to give one
+    ```
+    The collectives `MPI_Allgather`, `MPI_Allgatherv`, `MPI_Alltoall` and `MPI_Alltoallv`, but with only the ranks that a
+    rank is connected to in the topology of `comm` (made by `MPI_Cart_create`, `MPI_Graph_create` or
+    `MPI_Dist_graph_create_adjacent`) and not all of `comm`: a rank gets from its sources, and sends to its destinations
+    (in a grid, from and to the neighbors along each dimension, the one before and the one after, in the order
+    of the dimensions: so `2ndims` of them). `MPI_Neighbor_degrees` is how many a rank has of each. In
+    the `alltoall`, `sendbuf` has the same number of elements for each destination, and `recvbuf` the same for each source,
+    in the order of the neighbors (`MPI_Dist_graph_neighbors`); in the `allgather` every neighbor is sent all of `sendbuf`, and
+    `recvbuf` has what each source sent, one after another. The `v` forms have the number and the place (counted in
+    elements) of what is sent to, and received from, each neighbor.
+
+    See also: `MPI_Cart_shift`, `MPI_Dist_graph_create_adjacent`.
+    """
+    @inline function MPI_Neighbor_degrees(comm::Mpich.MPI_Comm)
+        topology = MPI_Topo_test(comm)
+        if topology == MPI_CART
+            n = 2 * MPI_Cartdim_get(comm)
+            return (n, n)
+        elseif topology == MPI_GRAPH
+            n = MPI_Graph_neighbors_count(comm, MPI_Comm_rank(comm))
+            return (n, n)
+        elseif topology == MPI_DIST_GRAPH
+            indegree, outdegree, _ = MPI_Dist_graph_neighbors_count(comm)
+            return (indegree, outdegree)
+        end
+        return (0, 0)
+    end
+    @inline function MPI_Neighbor_allgather(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
+        Mpich.MPI_Neighbor_allgather_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf), datatype(sendbuf),
+                                       Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(recvbuf), comm)
+    end
+    @inline function MPI_Neighbor_allgatherv(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, recvcounts::Buffer{Int64}, displs::Buffer{Int64},
+                                             comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
+        Mpich.MPI_Neighbor_allgatherv_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf), datatype(sendbuf),
+                                        Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(displs), datatype(recvbuf), comm)
+    end
+    @inline function MPI_Neighbor_alltoall(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
+        indegree, outdegree = MPI_Neighbor_degrees(comm)
+        Mpich.MPI_Neighbor_alltoall_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf) ÷ max(outdegree, 1), datatype(sendbuf),
+                                      Ptr{Nothing}(⅋(recvbuf)), length(recvbuf) ÷ max(indegree, 1), datatype(recvbuf), comm)
+    end
+    @inline function MPI_Neighbor_alltoallv(sendbuf::Buffer{Tₛ}, sendcounts::Buffer{Int64}, sdispls::Buffer{Int64},
+                                            recvbuf::Buffer{Tᵣ}, recvcounts::Buffer{Int64}, rdispls::Buffer{Int64}, comm::Mpich.MPI_Comm) where {Tₛ, Tᵣ}
+        Mpich.MPI_Neighbor_alltoallv_c(Ptr{Nothing}(⅋(sendbuf)), ⅋(sendcounts), ⅋(sdispls), datatype(sendbuf),
+                                       Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(rdispls), datatype(recvbuf), comm)
+    end
+    @inline function MPI_Ineighbor_allgather(sendbuf, recvbuf, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Ineighbor_allgather(sendbuf, recvbuf, comm, request)
+        request[]
+    end
+    @inline function MPI_Ineighbor_allgather(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) where {Tₛ, Tᵣ}
+        Mpich.MPI_Ineighbor_allgather_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf), datatype(sendbuf),
+                                        Ptr{Nothing}(⅋(recvbuf)), length(sendbuf), datatype(recvbuf), comm, ⅋(request))
+    end
+    @inline function MPI_Ineighbor_allgatherv(sendbuf, recvbuf, recvcounts, displs, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Ineighbor_allgatherv(sendbuf, recvbuf, recvcounts, displs, comm, request)
+        request[]
+    end
+    @inline function MPI_Ineighbor_allgatherv(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, recvcounts::Buffer{Int64}, displs::Buffer{Int64},
+                                              comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) where {Tₛ, Tᵣ}
+        Mpich.MPI_Ineighbor_allgatherv_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf), datatype(sendbuf),
+                                         Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(displs), datatype(recvbuf), comm, ⅋(request))
+    end
+    @inline function MPI_Ineighbor_alltoall(sendbuf, recvbuf, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Ineighbor_alltoall(sendbuf, recvbuf, comm, request)
+        request[]
+    end
+    @inline function MPI_Ineighbor_alltoall(sendbuf::Buffer{Tₛ}, recvbuf::Buffer{Tᵣ}, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) where {Tₛ, Tᵣ}
+        indegree, outdegree = MPI_Neighbor_degrees(comm)
+        Mpich.MPI_Ineighbor_alltoall_c(Ptr{Nothing}(⅋(sendbuf)), length(sendbuf) ÷ max(outdegree, 1), datatype(sendbuf),
+                                       Ptr{Nothing}(⅋(recvbuf)), length(recvbuf) ÷ max(indegree, 1), datatype(recvbuf), comm, ⅋(request))
+    end
+    @inline function MPI_Ineighbor_alltoallv(sendbuf, sendcounts, sdispls, recvbuf, recvcounts, rdispls, comm::Mpich.MPI_Comm)
+        request = Base.RefValue(MPI_REQUEST_NULL)
+        MPI_Ineighbor_alltoallv(sendbuf, sendcounts, sdispls, recvbuf, recvcounts, rdispls, comm, request)
+        request[]
+    end
+    @inline function MPI_Ineighbor_alltoallv(sendbuf::Buffer{Tₛ}, sendcounts::Buffer{Int64}, sdispls::Buffer{Int64}, recvbuf::Buffer{Tᵣ},
+                                             recvcounts::Buffer{Int64}, rdispls::Buffer{Int64}, comm::Mpich.MPI_Comm, request::Buffer{Mpich.MPI_Request}) where {Tₛ, Tᵣ}
+        Mpich.MPI_Ineighbor_alltoallv_c(Ptr{Nothing}(⅋(sendbuf)), ⅋(sendcounts), ⅋(sdispls), datatype(sendbuf),
+                                        Ptr{Nothing}(⅋(recvbuf)), ⅋(recvcounts), ⅋(rdispls), datatype(recvbuf), comm, ⅋(request))
+    end
+    export MPI_Neighbor_degrees, MPI_Neighbor_allgather, MPI_Neighbor_allgatherv, MPI_Neighbor_alltoall, MPI_Neighbor_alltoallv
+    export MPI_Ineighbor_allgather, MPI_Ineighbor_allgatherv, MPI_Ineighbor_alltoall, MPI_Ineighbor_alltoallv
+
+
+    # Info
+    """
+    ```julia
+    info = MPI_Info_create()
+    MPI_Info_set(info::MPI_Info, key, value)
+    n = MPI_Info_get_string(info::MPI_Info, key, value::Buffer{UInt8})
+    n = MPI_Info_get_nkeys(info::MPI_Info)
+    MPI_Info_get_nthkey(info::MPI_Info, n::Int, key::Buffer{UInt8})
+    MPI_Info_delete(info::MPI_Info, key)
+    newinfo = MPI_Info_dup(info::MPI_Info)
+    MPI_Info_free(info::MPI_Info)
+    newcomm = MPI_Comm_dup_with_info(comm::MPI_Comm, info::MPI_Info)
+    ```
+    Hints, as keys and values that are text (zero-ended: a `c"..."` or a `String`), that functions that take an `info`
+    (`MPI_File_open`, `MPI_Comm_dup_with_info`) are given; `MPI_INFO_NULL` is none. `MPI_Info_get_string` puts the
+    value of a key in `value` (and is the length of the text, or -1 where there is no such key), and
+    `MPI_Info_get_nthkey` the key that is number `n` (counted from 0, of at most `MPI_MAX_INFO_KEY` bytes and ended by
+    a zero). Free an info that was made (`MPI_Info_free`).
+    """
+    @inline function MPI_Info_create()
+        info = Base.RefValue(MPI_INFO_NULL)
+        Mpich.MPI_Info_create(⅋(info))
+        info[]
+    end
+    @inline MPI_Info_set(info::Mpich.MPI_Info, key::AbstractString, value::AbstractString) =
+        GC.@preserve key value Mpich.MPI_Info_set(info, ⅋(key), ⅋(value))
+    @inline function MPI_Info_get_string(info::Mpich.MPI_Info, key::AbstractString, value::Buffer{UInt8})
+        buflen = Base.RefValue(length(value) % Int32)
+        flag = Base.RefValue(zero(Int32))
+        GC.@preserve key Mpich.MPI_Info_get_string(info, ⅋(key), ⅋(buflen), ⅋(value), ⅋(flag))
+        flag[] != 0 ? (buflen[] % Int) - 1 : -1
+    end
+    @inline function MPI_Info_get_nkeys(info::Mpich.MPI_Info)
+        n = Base.RefValue(zero(Int32))
+        Mpich.MPI_Info_get_nkeys(info, ⅋(n))
+        n[] % Int
+    end
+    @inline MPI_Info_get_nthkey(info::Mpich.MPI_Info, n::Integer, key::Buffer{UInt8}) = Mpich.MPI_Info_get_nthkey(info, n % Int32, ⅋(key))
+    @inline MPI_Info_delete(info::Mpich.MPI_Info, key::AbstractString) = GC.@preserve key Mpich.MPI_Info_delete(info, ⅋(key))
+    @inline function MPI_Info_dup(info::Mpich.MPI_Info)
+        newinfo = Base.RefValue(MPI_INFO_NULL)
+        Mpich.MPI_Info_dup(info, ⅋(newinfo))
+        newinfo[]
+    end
+    @inline MPI_Info_free(info::Mpich.MPI_Info) = with_pointer(Mpich.MPI_Info_free, info)
+    @inline function MPI_Comm_dup_with_info(comm::Mpich.MPI_Comm, info::Mpich.MPI_Info)
+        newcomm = Base.RefValue(MPI_COMM_NULL)
+        Mpich.MPI_Comm_dup_with_info(comm, info, ⅋(newcomm))
+        newcomm[]
+    end
+    export MPI_Info_create, MPI_Info_set, MPI_Info_get_string, MPI_Info_get_nkeys, MPI_Info_get_nthkey, MPI_Info_delete, MPI_Info_dup,
+        MPI_Info_free, MPI_Comm_dup_with_info, MPI_MAX_INFO_KEY, MPI_MAX_INFO_VAL
+
+    # One-sided communication with locks, and atomic operations
+    """
+    ```julia
+    MPI_Win_lock(lock_type::Int, target_rank::Int, win::MPI_Win, assert::Int = 0)
+    MPI_Win_unlock(target_rank::Int, win::MPI_Win)
+    MPI_Win_lock_all(win::MPI_Win, assert::Int = 0)
+    MPI_Win_unlock_all(win::MPI_Win)
+    MPI_Win_flush(target_rank::Int, win::MPI_Win)
+    MPI_Win_flush_all(win::MPI_Win)
+    MPI_Win_sync(win::MPI_Win)
+    MPI_Fetch_and_op(origin::Buffer{T}, result::Buffer{T}, op::MPI_Op, target_rank::Int, target_disp::Int, win::MPI_Win)
+    MPI_Compare_and_swap(origin::Buffer{T}, compare::Buffer{T}, result::Buffer{T}, target_rank::Int, target_disp::Int, win::MPI_Win)
+    MPI_Get_accumulate(origin::Buffer{T}, result::Buffer{T}, op::MPI_Op, target_rank::Int, target_disp::Int, win::MPI_Win)
+    ```
+    One-sided communication (see `MPI_Put`) of a rank that does not wait for the others to fence: it locks the window
+    of the rank `target_rank` (with `MPI_LOCK_EXCLUSIVE`, or `MPI_LOCK_SHARED` where others may too; `MPI_Win_lock_all`
+    locks the window of every rank), puts, gets and accumulates, and unlocks it (`MPI_Win_unlock`), which is where they
+    are done (`MPI_Win_flush` does that without unlocking). `MPI_Fetch_and_op` combines the one element `origin` into
+    the element `target_disp` of the memory of the rank with `op` (`MPI_SUM`, `MPI_REPLACE` to set it, `MPI_NO_OP` to
+    only read it) and puts what was there in `result`; `MPI_Compare_and_swap` sets it to `origin` where it was
+    `compare` (integers) and puts what was there in `result`; `MPI_Get_accumulate` does the same for `origin` and
+    `result` of several elements. They are atomic, but `result` is only what it was after the window is unlocked or
+    flushed: it is not to be read before.
+    """
+    @inline MPI_Win_lock(lock_type::Integer, target_rank::Integer, win::Mpich.MPI_Win, assert::Integer = 0) =
+        Mpich.MPI_Win_lock(lock_type % Int32, target_rank % Int32, assert % Int32, win)
+    @inline MPI_Win_unlock(target_rank::Integer, win::Mpich.MPI_Win) = Mpich.MPI_Win_unlock(target_rank % Int32, win)
+    @inline MPI_Win_lock_all(win::Mpich.MPI_Win, assert::Integer = 0) = Mpich.MPI_Win_lock_all(assert % Int32, win)
+    @inline MPI_Win_unlock_all(win::Mpich.MPI_Win) = Mpich.MPI_Win_unlock_all(win)
+    @inline MPI_Win_flush(target_rank::Integer, win::Mpich.MPI_Win) = Mpich.MPI_Win_flush(target_rank % Int32, win)
+    @inline MPI_Win_flush_all(win::Mpich.MPI_Win) = Mpich.MPI_Win_flush_all(win)
+    @inline MPI_Win_sync(win::Mpich.MPI_Win) = Mpich.MPI_Win_sync(win)
+    @inline function MPI_Fetch_and_op(origin::Buffer{T}, result::Buffer{T}, op::Mpich.MPI_Op, target_rank, target_disp, win::Mpich.MPI_Win) where T<:Reducible
+        Mpich.MPI_Fetch_and_op(Ptr{Nothing}(⅋(origin)), Ptr{Nothing}(⅋(result)), datatype(origin), target_rank % Int32,
+                               Mpich.MPI_Aint(target_disp), op, win)
+    end
+    const Swappable = Union{Int8,UInt8,Int16,UInt16,Int32,UInt32,Int64,UInt64}
+    @inline function MPI_Compare_and_swap(origin::Buffer{T}, compare::Buffer{T}, result::Buffer{T}, target_rank, target_disp, win::Mpich.MPI_Win) where T<:Swappable
+        Mpich.MPI_Compare_and_swap(Ptr{Nothing}(⅋(origin)), Ptr{Nothing}(⅋(compare)), Ptr{Nothing}(⅋(result)), datatype(origin),
+                                   target_rank % Int32, Mpich.MPI_Aint(target_disp), win)
+    end
+    @inline function MPI_Get_accumulate(origin::Buffer{T}, result::Buffer{T}, op::Mpich.MPI_Op, target_rank, target_disp, win::Mpich.MPI_Win) where T<:Reducible
+        Mpich.MPI_Get_accumulate(Ptr{Nothing}(⅋(origin)), length(origin) % Int32, datatype(origin), Ptr{Nothing}(⅋(result)),
+                                 length(result) % Int32, datatype(result), target_rank % Int32, Mpich.MPI_Aint(target_disp),
+                                 length(origin) % Int32, datatype(origin), op, win)
+    end
+    export MPI_Win_lock, MPI_Win_unlock, MPI_Win_lock_all, MPI_Win_unlock_all, MPI_Win_flush, MPI_Win_flush_all, MPI_Win_sync
+    export MPI_Fetch_and_op, MPI_Compare_and_swap, MPI_Get_accumulate, MPI_LOCK_EXCLUSIVE, MPI_LOCK_SHARED
+
     # Derived datatypes
     # (the types that `mpitype` has a method for are the predefined ones, which are not made and are not freed)
     @generated is_derived(::Type{T}) where T = !hasmethod(Mpich.mpitype, Tuple{Type{T}})
@@ -1040,7 +1541,7 @@ module StaticMPI
 
     @inline function MPI_File_write(file, buffer)
         status = Base.RefValue(MPI_STATUS_NULL)
-        MPI_File_read_all(file, buffer, status)
+        MPI_File_write(file, buffer, status)
         status[]
     end
     @inline function MPI_File_write(file::Mpich.MPI_File, buffer::Buffer{T}, status::Buffer{Mpich.MPI_Status}) where T
@@ -1070,7 +1571,7 @@ module StaticMPI
         bufptr = Ptr{Nothing}(⅋(buffer))
         Mpich.MPI_File_iread_c(file, bufptr, length(buffer), datatype(buffer), ⅋(request))
     end
-    export MPI_File_iwrite_at
+    export MPI_File_iread
 
     @inline function MPI_File_iwrite(file, buffer)
         request = Base.RefValue(MPI_REQUEST_NULL)
@@ -1081,7 +1582,7 @@ module StaticMPI
         bufptr = Ptr{Nothing}(⅋(buffer))
         Mpich.MPI_File_iwrite_c(file, bufptr, length(buffer), datatype(buffer), ⅋(request))
     end
-    export MPI_File_iwrite_at
+    export MPI_File_iwrite
 
 
 end # module

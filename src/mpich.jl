@@ -191,6 +191,8 @@ const MPI_MAX_PROCESSOR_NAME = 128
 const MPI_MAX_LIBRARY_VERSION_STRING = 8192
 const MPI_MAX_ERROR_STRING = 512
 const MPI_MODE_NOCHECK     = 1024
+const MPI_LOCK_EXCLUSIVE    = 234
+const MPI_LOCK_SHARED       = 235
 const MPI_MODE_NOSTORE     = 2048
 const MPI_MODE_NOPUT       = 4096
 const MPI_MODE_NOPRECEDE   = 8192
@@ -220,6 +222,9 @@ const MPI_UNIVERSE_SIZE    = 0x64400009
 const MPI_LASTUSEDCODE     = 0x6440000b
 const MPI_APPNUM           = 0x6440000d
 const MPI_UNDEFINED        = (-32766)
+const MPI_GRAPH            = 1 # the topologies (`MPI_Topo_test`; `MPI_UNDEFINED` is none)
+const MPI_CART             = 2
+const MPI_DIST_GRAPH       = 3
 const MPI_PROC_NULL        = (-1)
 const MPI_ANY_SOURCE       = (-2)
 const MPI_ROOT             = (-3)
@@ -298,6 +303,8 @@ mpitype(::Type{ComplexF32}) = MPI_C_FLOAT_COMPLEX
 mpitype(::Type{ComplexF64}) = MPI_C_DOUBLE_COMPLEX
 export mpitype
 export MPI_MAX_PROCESSOR_NAME, MPI_MAX_LIBRARY_VERSION_STRING, MPI_MAX_ERROR_STRING, MPI_MODE_NOCHECK, MPI_MODE_NOSTORE, MPI_MODE_NOPUT, MPI_MODE_NOPRECEDE, MPI_MODE_NOSUCCEED
+export MPI_GRAPH, MPI_CART, MPI_DIST_GRAPH
+export MPI_LOCK_EXCLUSIVE, MPI_LOCK_SHARED, MPI_MAX_INFO_KEY, MPI_MAX_INFO_VAL
 export MPI_UNDEFINED, MPI_PROC_NULL, MPI_ANY_SOURCE, MPI_ROOT, MPI_ANY_TAG, MPI_ERRORS_ARE_FATAL, MPI_ERRORS_RETURN, MPI_ERRHANDLER_NULL
 
 # Functions
@@ -825,6 +832,21 @@ export MPI_UNDEFINED, MPI_PROC_NULL, MPI_ANY_SOURCE, MPI_ROOT, MPI_ANY_TAG, MPI_
    @symbolcall MPI_Type_size_x(datatype.x::UInt32, size::Ptr{MPI_Count})::Int32
 
 
+# Info (key-value hints that other functions are given: `MPI_INFO_NULL` for none)
+@inline MPI_Info_create(info::Ptr{MPI_Info}) = @symbolcall MPI_Info_create(info::Ptr{MPI_Info})::Int32
+@inline MPI_Info_free(info::Ptr{MPI_Info}) = @symbolcall MPI_Info_free(info::Ptr{MPI_Info})::Int32
+@inline MPI_Info_dup(info::MPI_Info, newinfo::Ptr{MPI_Info}) = @symbolcall MPI_Info_dup(info.x::UInt32, newinfo::Ptr{MPI_Info})::Int32
+@inline MPI_Info_set(info::MPI_Info, key::Ptr{UInt8}, value::Ptr{UInt8}) = @symbolcall MPI_Info_set(info.x::UInt32, key::Ptr{UInt8}, value::Ptr{UInt8})::Int32
+@inline MPI_Info_delete(info::MPI_Info, key::Ptr{UInt8}) = @symbolcall MPI_Info_delete(info.x::UInt32, key::Ptr{UInt8})::Int32
+@inline MPI_Info_get_nkeys(info::MPI_Info, nkeys::Ptr{Int32}) = @symbolcall MPI_Info_get_nkeys(info.x::UInt32, nkeys::Ptr{Int32})::Int32
+@inline MPI_Info_get_nthkey(info::MPI_Info, n::Int32, key::Ptr{UInt8}) = @symbolcall MPI_Info_get_nthkey(info.x::UInt32, n::Int32, key::Ptr{UInt8})::Int32
+@inline MPI_Info_get_valuelen(info::MPI_Info, key::Ptr{UInt8}, valuelen::Ptr{Int32}, flag::Ptr{Int32}) =
+   @symbolcall MPI_Info_get_valuelen(info.x::UInt32, key::Ptr{UInt8}, valuelen::Ptr{Int32}, flag::Ptr{Int32})::Int32
+@inline MPI_Info_get_string(info::MPI_Info, key::Ptr{UInt8}, buflen::Ptr{Int32}, value::Ptr{UInt8}, flag::Ptr{Int32}) =
+   @symbolcall MPI_Info_get_string(info.x::UInt32, key::Ptr{UInt8}, buflen::Ptr{Int32}, value::Ptr{UInt8}, flag::Ptr{Int32})::Int32
+@inline MPI_Request_get_status(request::MPI_Request, flag::Ptr{Int32}, status::Ptr{MPI_Status}) =
+   @symbolcall MPI_Request_get_status(request.x::UInt32, flag::Ptr{Int32}, status::Ptr{MPI_Status})::Int32
+
 # Files and IO
 @inline MPI_File_open(comm::MPI_Comm, filename::Ptr{UInt8}, amode::Int32, info::MPI_Info, fh::Ptr{MPI_File}) =
 	@symbolcall MPI_File_open(comm.x::UInt32, filename::Ptr{UInt8}, amode::Int32, info.x::UInt32, fh::Ptr{MPI_File})::Int32
@@ -950,8 +972,8 @@ const MPIX_GPU_SUPPORT_HIP   = 2
    @symbolcall MPI_Graph_create(comm_old.x::UInt32, nnodes::Int32, indx::Ptr{Int32}, edges::Ptr{Int32}, reorder::Int32, comm_graph::Ptr{MPI_Comm})::Int32
 @inline MPI_Graphdims_get(comm::MPI_Comm, nnodes::Ptr{Int32}, nedges::Ptr{Int32}) =
    @symbolcall MPI_Graphdims_get(comm.x::UInt32, nnodes::Ptr{Int32}, nedges::Ptr{Int32})::Int32
-@inline MPI_Graph_get(comm::MPI_Comm, maxindex::UInt32, maxedges::Int32, indx::Ptr{Int32}, edges::Ptr{Int32}) =
-   @symbolcall MPI_Graph_get(comm.x::UInt32, maxindex::UInt32, maxedges::Int32, indx::Ptr{Int32}, edges::Ptr{Int32})::Int32
+@inline MPI_Graph_get(comm::MPI_Comm, maxindex::Int32, maxedges::Int32, indx::Ptr{Int32}, edges::Ptr{Int32}) =
+   @symbolcall MPI_Graph_get(comm.x::UInt32, maxindex::Int32, maxedges::Int32, indx::Ptr{Int32}, edges::Ptr{Int32})::Int32
 @inline MPI_Cartdim_get(comm::MPI_Comm, ndims::Ptr{Int32}) =
    @symbolcall MPI_Cartdim_get(comm.x::UInt32, ndims::Ptr{Int32})::Int32
 @inline MPI_Cart_get(comm::MPI_Comm, maxdims::Int32, dims::Ptr{Int32}, periods::Ptr{Int32}, coords::Ptr{Int32}) =
@@ -1112,6 +1134,38 @@ const MPIX_GPU_SUPPORT_HIP   = 2
    recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtype::MPI_Datatype, comm::MPI_Comm) =
    @symbolcall MPI_Alltoallv_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtype.x::UInt32,
       recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtype.x::UInt32, comm.x::UInt32)::Int32
+@inline MPI_Neighbor_allgather_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, comm::MPI_Comm) =
+   @symbolcall MPI_Neighbor_allgather_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, comm.x::UInt32)::Int32
+@inline MPI_Neighbor_allgatherv_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, displs::Ptr{Int64}, recvtype::MPI_Datatype, comm::MPI_Comm) =
+   @symbolcall MPI_Neighbor_allgatherv_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, displs::Ptr{Int64}, recvtype.x::UInt32, comm.x::UInt32)::Int32
+@inline MPI_Neighbor_alltoall_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, comm::MPI_Comm) =
+   @symbolcall MPI_Neighbor_alltoall_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, comm.x::UInt32)::Int32
+@inline MPI_Neighbor_alltoallv_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtype::MPI_Datatype, comm::MPI_Comm) =
+   @symbolcall MPI_Neighbor_alltoallv_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtype.x::UInt32, comm.x::UInt32)::Int32
+@inline MPI_Ineighbor_allgather_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Ineighbor_allgather_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Ineighbor_allgatherv_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, displs::Ptr{Int64}, recvtype::MPI_Datatype, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Ineighbor_allgatherv_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, displs::Ptr{Int64}, recvtype.x::UInt32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Ineighbor_alltoall_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype::MPI_Datatype, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Ineighbor_alltoall_c(sendbuf::Ptr{Nothing}, sendcount::Int64, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcount::Int64, recvtype.x::UInt32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
+@inline MPI_Ineighbor_alltoallv_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtype::MPI_Datatype,
+   recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtype::MPI_Datatype, comm::MPI_Comm, request::Ptr{MPI_Request}) =
+   @symbolcall MPI_Ineighbor_alltoallv_c(sendbuf::Ptr{Nothing}, sendcounts::Ptr{Int64}, sdispls::Ptr{Int64}, sendtype.x::UInt32,
+      recvbuf::Ptr{Nothing}, recvcounts::Ptr{Int64}, rdispls::Ptr{Int64}, recvtype.x::UInt32, comm.x::UInt32, request::Ptr{MPI_Request})::Int32
 @inline MPI_Win_create_c(base::Ptr{Nothing}, size::MPI_Aint, disp_unit::MPI_Aint, info::MPI_Info, comm::MPI_Comm, win::Ptr{MPI_Win}) =
    @symbolcall MPI_Win_create_c(base::Ptr{Nothing}, size.x::Int64, disp_unit.x::Int64, info.x::UInt32, comm.x::UInt32, win::Ptr{MPI_Win})::Int32
 

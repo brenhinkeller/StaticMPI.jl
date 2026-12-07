@@ -12,7 +12,7 @@ standalone Julia executables, building upon the [StaticTools.jl](https://github.
 For all purposes other than programs which are intended to be compiled to standalone executables, 
 see [MPI.jl](https://github.com/JuliaParallel/MPI.jl) instead.
 If using [StaticRuntime.jl](https://github.com/brenhinkeller/StaticRuntime.jl) for static compilation,
-or an approach includes libjulia (e.g., [`juliac`](https://github.com/JuliaLang/JuliaC.jl)), 
+or a compiler that includes libjulia (e.g., [`juliac`](https://github.com/JuliaLang/JuliaC.jl)), 
 either approach should be valid.
 
 Currently, only [MPICH](https://www.mpich.org)-style implementations of libmpi
@@ -51,14 +51,25 @@ the compiler may drop the stores to a `Ref` that nothing reads afterwards.
 The (more) Julian interface includes:
 * **Setup and information:** `MPI_Init`, `MPI_Init_thread`, `MPI_Finalize`, `MPI_Initialized`, `MPI_Finalized`, `MPI_Abort`,
   `MPI_Wtime`, `MPI_Wtick`, `MPI_Get_processor_name`, `MPI_Get_library_version`, `MPI_Error_string`
-* **Communicators:** `MPI_Comm_size`, `MPI_Comm_rank`, `MPI_Comm_split`, `MPI_Comm_dup`, `MPI_Comm_free`, `MPI_Comm_set_errhandler`
+* **Communicators:** `MPI_Comm_size`, `MPI_Comm_rank`, `MPI_Comm_split`, `MPI_Comm_dup`, `MPI_Comm_dup_with_info`, `MPI_Comm_free`, `MPI_Comm_set_errhandler`
+* **Groups:** `MPI_Comm_group`, `MPI_Comm_create`, `MPI_Group_size`, `MPI_Group_rank`, `MPI_Group_incl`, `MPI_Group_excl`, `MPI_Group_union`,
+  `MPI_Group_intersection`, `MPI_Group_difference`, `MPI_Group_translate_ranks`, `MPI_Group_compare`, `MPI_Group_free`
+* **Cartesian topologies:** `MPI_Dims_create`, `MPI_Cart_create`, `MPI_Cartdim_get`, `MPI_Cart_get`, `MPI_Cart_coords`, `MPI_Cart_rank`, `MPI_Cart_shift`, `MPI_Cart_sub`
+* **Graph topologies:** `MPI_Graph_create`, `MPI_Graphdims_get`, `MPI_Graph_get`, `MPI_Graph_neighbors_count`, `MPI_Graph_neighbors`, and the graphs that each rank
+  describes its own part of (with or without weights): `MPI_Dist_graph_create_adjacent`, `MPI_Dist_graph_create`, `MPI_Dist_graph_neighbors_count`,
+  `MPI_Dist_graph_neighbors`; `MPI_Topo_test` says which a communicator has
+* **Info:** `MPI_Info_create`, `MPI_Info_set`, `MPI_Info_get_string`, `MPI_Info_get_nkeys`, `MPI_Info_get_nthkey`, `MPI_Info_delete`, `MPI_Info_dup`, `MPI_Info_free`
 * **Point to point:** `MPI_Send`, `MPI_Ssend`, `MPI_Recv`, `MPI_Sendrecv`, `MPI_Sendrecv_replace`, `MPI_Probe`, and the non-blocking
-  `MPI_Isend`, `MPI_Issend`, `MPI_Irecv`, `MPI_Iprobe` with `MPI_Wait`, `MPI_Waitany`, `MPI_Waitall`, `MPI_Test`, `MPI_Testall`, `MPI_Cancel`
+  `MPI_Isend`, `MPI_Issend`, `MPI_Irecv`, `MPI_Iprobe` with `MPI_Wait`, `MPI_Waitany`, `MPI_Waitsome`, `MPI_Waitall`, `MPI_Test`, `MPI_Testany`,
+  `MPI_Testsome`, `MPI_Testall`, `MPI_Request_get_status`, `MPI_Request_free`, `MPI_Cancel`
 * **Collectives:** `MPI_Barrier`, `MPI_Bcast`, `MPI_Scatter`, `MPI_Scatterv`, `MPI_Gather`, `MPI_Gatherv`, `MPI_Allgather`, `MPI_Allgatherv`,
   `MPI_Alltoall`, `MPI_Alltoallv`, `MPI_Reduce`, `MPI_Allreduce`, `MPI_Reduce_scatter_block`, `MPI_Scan`, `MPI_Exscan`, and the non-blocking
-  `MPI_Iscatter`, `MPI_Ibcast`, `MPI_Igather`, `MPI_Ireduce`, `MPI_Iallreduce`
-* **One-sided:** `MPI_Win_create`, `MPI_Win_fence`, `MPI_Put`, `MPI_Get`, `MPI_Accumulate`, `MPI_Win_free`
-* **Files:** `MPI_File_open`, `MPI_File_close`, `MPI_File_read_at`, `MPI_File_write_at`, ... (and the collective and non-blocking ones)
+  `MPI_Iscatter`, `MPI_Ibcast`, `MPI_Igather`, `MPI_Ireduce`, `MPI_Iallreduce`, and the collectives along the edges of a topology:
+  `MPI_Neighbor_allgather`, `MPI_Neighbor_allgatherv`, `MPI_Neighbor_alltoall`, `MPI_Neighbor_alltoallv` (and the non-blocking `MPI_Ineighbor_*`), with `MPI_Neighbor_degrees`
+* **One-sided:** `MPI_Win_create`, `MPI_Win_fence`, `MPI_Put`, `MPI_Get`, `MPI_Accumulate`, `MPI_Win_free`, and with locks
+  `MPI_Win_lock`, `MPI_Win_unlock`, `MPI_Win_lock_all`, `MPI_Win_unlock_all`, `MPI_Win_flush`, `MPI_Win_flush_all`, `MPI_Win_sync`, and the
+  atomic `MPI_Fetch_and_op`, `MPI_Compare_and_swap`, `MPI_Get_accumulate` (what they fetch is only there after the flush or unlock)
+* **Files:** `MPI_File_open`, `MPI_File_close`, `MPI_File_read_at`, `MPI_File_write_at`, `MPI_File_read`, `MPI_File_write`, ... (and the collective and non-blocking ones)
 * **Derived datatypes:** `MPI_Type_create` (of a struct, tuple or named tuple), `MPI_Type_vector`, `MPI_Typed`, `MPI_Type_size`, `MPI_Type_free`
 * **Status of a receive:** `MPI_Status_source`, `MPI_Status_tag`, `MPI_Status_error`, `MPI_Get_count`, `MPI_Test_cancelled`
 
